@@ -28,10 +28,8 @@
 //! cooperative tasks on the engine's 5 ms tick, so `WAIT` never blocks USB.
 
 mod header;
-pub use header::{c_blob, c_default_blob, c_header, demo_c_fixture};
+pub use header::{c_blob, c_default_blob, c_header};
 
-mod builtin;
-pub use builtin::{builtin_default, builtin_demo};
 
 use thiserror::Error;
 

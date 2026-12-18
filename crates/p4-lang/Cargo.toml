@@ -1,0 +1,10 @@
+[package]
+name = "p4-lang"
+description = "The .p4 config language for the Push-4 macropad: parse, check, compile to a p4-blob Config"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+p4-blob = { path = "../p4-blob" }
+ariadne = "0.5"

@@ -1,0 +1,231 @@
+use super::*;
+use p4_blob::{layer_op, Binding, Op};
+
+fn err(src: &str) -> Vec<Diag> {
+    compile(src).expect_err("should not compile")
+}
+
+/// The one error expected, with its message and help.
+fn one_err(src: &str) -> Diag {
+    let d = err(src);
+    assert_eq!(d.len(), 1, "expected one error, got {d:#?}");
+    d.into_iter().next().unwrap()
+}
+
+fn layer_src(keys: &str) -> String {
+    format!("layer main color #0050ff {{\n{keys}\n}}\nlayer other color #ff0000 {{ k1 a }}\n")
+}
+
+fn key(src_keys: &str, k: usize) -> Binding {
+    compile(&layer_src(src_keys)).unwrap().layers[0].keys[k].clone().expect("bound")
+}
+
+// ---- the examples are the spec ------------------------------------------------------
+
+/// The 275 bytes the board shipped with, read back from it before the language existed.
+const SHIPPED_DEFAULT: &str = "5034010413017ef928a0000a0050ff0100000d2a00021e0050ff000072007c008600980000ff3c0100002a0a00021e00ff3c0000a500af00b9009800ffc80001002a210000021effc8000000c700d500e3009800b400ff01001e002a00021eb400ff0000f100ff000d01980004b600000500016c0070000004cd000001780070000004b500000182007000000c0000000afa0afa0a640d00028c0000009000000004ea000001a10070000004e2000001ab0070000004e9000001b500700000010806000208060001bf00c30000010819000208190001cd00d1000001081d0002081d0001db00df000001082c0002082c0001e900ed0000010a2100020a210001f700fb00000109140002091400010501090100";
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+#[test]
+fn examples_compile() {
+    for (name, src) in [("default.p4", DEFAULT_SOURCE), ("demo.p4", DEMO_SOURCE)] {
+        compile(src).unwrap_or_else(|d| panic!("{}", render(&d, name, src, false)));
+    }
+}
+
+#[test]
+fn default_p4_compiles_to_the_shipped_bytes() {
+    assert_eq!(hex(&compile_blob(DEFAULT_SOURCE).unwrap()), SHIPPED_DEFAULT);
+}
+
+#[test]
+fn generated_c_files_are_up_to_date() {
+    for (path, text) in generated_c_files() {
+        let on_disk = std::fs::read_to_string(firmware_dir().join(path)).unwrap_or_default();
+        assert!(on_disk == text, "firmware/{path} is stale: run `cargo run -p p4-lang --bin gen-header`");
+    }
+}
+
+// ---- actions --------------------------------------------------------------------------
+
+#[test]
+fn shortcuts_combine_modifiers() {
+    assert_eq!(
+        key("k1 ctrl+cmd+q", 0),
+        Binding::Simple { press: vec![Op::KeyDown { mods: 0x09, usage: 0x14 }], release: vec![Op::KeyUp { mods: 0x09, usage: 0x14 }], repeat_ticks: 0 }
+    );
+    let Binding::Simple { press, .. } = key("k1 cmd+shift+4", 0) else { panic!() };
+    assert_eq!(press, vec![Op::KeyDown { mods: 0x0A, usage: 0x21 }]);
+    let Binding::Simple { press, .. } = key("k1 f13", 0) else { panic!() };
+    assert_eq!(press, vec![Op::KeyDown { mods: 0, usage: 0x68 }]);
+}
+
+#[test]
+fn macros_tap_keys_and_split_long_waits() {
+    let Binding::Simple { press, release, .. } = key("k1 { cmd+a  wait 2s  media mute  mouse click right  type \"ok\\n\" }", 0) else { panic!() };
+    assert_eq!(
+        press,
+        vec![
+            Op::KeyTap { mods: 0x08, usage: 0x04 },
+            Op::Wait(250),
+            Op::Wait(150),
+            Op::MediaDown(0xE2),
+            Op::MediaUp,
+            Op::MouseDown(2),
+            Op::MouseUp(2),
+            Op::Type(b"ok\n".to_vec()),
+        ]
+    );
+    assert!(release.is_empty());
+    assert_eq!(key("k1 macro { a }", 0), key("k1 { a }", 0));
+}
+
+#[test]
+fn layer_actions_resolve_names() {
+    let cfg = compile(&layer_src("k1 layer while other\nk2 layer to other\nk3 layer toggle main\nk4 layer prev")).unwrap();
+    let k = &cfg.layers[0].keys;
+    assert_eq!(
+        k[0],
+        Some(Binding::Simple {
+            press: vec![Op::Layer { op: layer_op::PUSH, layer: 1 }],
+            release: vec![Op::Layer { op: layer_op::POP, layer: 0 }],
+            repeat_ticks: 0
+        })
+    );
+    assert!(matches!(&k[1], Some(Binding::Simple { press, .. }) if press == &vec![Op::Layer { op: layer_op::TO, layer: 1 }]));
+    assert!(matches!(&k[2], Some(Binding::Simple { press, .. }) if press == &vec![Op::Layer { op: layer_op::TOGGLE, layer: 0 }]));
+    assert!(matches!(&k[3], Some(Binding::Simple { press, .. }) if press == &vec![Op::Layer { op: layer_op::PREV, layer: 0 }]));
+}
+
+#[test]
+fn defaults_fill_in_what_is_left_out() {
+    let cfg = compile("layer only { k2 media mute }").unwrap();
+    assert_eq!((cfg.tapping_term_ticks, cfg.combo_term_ticks, cfg.brightness), (40, 10, 160));
+    assert!(cfg.layers[0].keys[0].is_none());
+    assert_eq!(cfg.layers[0].color, p4_blob::Rgb(255, 255, 255));
+}
+
+#[test]
+fn brightness_accepts_percentages() {
+    let cfg = compile("device { brightness 63% }\nlayer a { k1 a }").unwrap();
+    assert_eq!(cfg.brightness, 160);
+}
+
+// ---- errors ---------------------------------------------------------------------------
+
+#[test]
+fn unknown_key_suggests_the_shortcut() {
+    let d = one_err(&layer_src("k1 cmd+copy"));
+    assert_eq!(d.message, "unknown key `copy`");
+    assert_eq!(d.help.as_deref(), Some("did you mean `cmd+c`?"));
+}
+
+#[test]
+fn typo_in_a_key_name_gets_a_suggestion() {
+    let d = one_err(&layer_src("k1 cmd+shift+entr"));
+    assert_eq!(d.help.as_deref(), Some("did you mean `cmd+shift+enter`?"));
+}
+
+#[test]
+fn media_word_without_media_is_explained() {
+    let d = one_err(&layer_src("k1 mute"));
+    assert_eq!(d.help.as_deref(), Some("for a media key write `media mute`"));
+}
+
+#[test]
+fn unknown_layer_suggests_a_close_name() {
+    let d = one_err(&layer_src("k1 layer to othr"));
+    assert_eq!(d.message, "no layer named `othr`");
+    assert_eq!(d.help.as_deref(), Some("did you mean `other`?"));
+}
+
+#[test]
+fn durations_must_fit_the_tick() {
+    let d = one_err(&layer_src("k1 { wait 12ms }"));
+    assert!(d.message.contains("multiple of 5 ms"), "{d:?}");
+    let d = one_err("device { tapping_term 212ms }\nlayer a { k1 a }");
+    assert_eq!(d.help.as_deref(), Some("the engine runs every 5 ms; try 210ms"));
+    let d = one_err("device { tapping_term 200 }\nlayer a { k1 a }");
+    assert_eq!(d.message, "missing unit");
+}
+
+#[test]
+fn two_keys_in_one_shortcut_point_at_both() {
+    let d = one_err(&layer_src("k1 cmd+c+v"));
+    assert_eq!(d.message, "a shortcut presses one key plus modifiers");
+    assert_eq!(d.notes.len(), 1);
+}
+
+#[test]
+fn extra_tokens_after_an_action_suggest_a_macro() {
+    let d = one_err(&layer_src("k1 cmd+c cmd+v"));
+    assert!(d.message.starts_with("unexpected `cmd` after k1's action"), "{d:?}");
+    assert_eq!(d.help.as_deref(), Some("put several actions in `{ ... }` to make a macro"));
+}
+
+#[test]
+fn tap_needs_hold() {
+    let d = one_err(&layer_src("k4 tap layer next"));
+    assert!(d.message.contains("`hold`"), "{d:?}");
+}
+
+#[test]
+fn unknown_effect_suggests() {
+    let d = one_err("layer a idle breath(2s) { k1 a }");
+    assert_eq!(d.help.as_deref(), Some("did you mean `breathe`?"));
+}
+
+#[test]
+fn unknown_colour_suggests_palette_name() {
+    let d = one_err("palette { ocean #0050ff }\nlayer a color ocaen { k1 a }");
+    assert_eq!(d.help.as_deref(), Some("did you mean `ocean`?"));
+}
+
+#[test]
+fn several_errors_are_reported_together() {
+    let d = err(&layer_src("k1 cmd+copy\nk2 media mutee\nk3 layer to nowhere"));
+    assert_eq!(d.len(), 3, "{d:#?}");
+}
+
+#[test]
+fn parse_errors_recover_at_the_next_key() {
+    let d = err(&layer_src("k1 media\nk2 cmd+copy"));
+    assert_eq!(d.len(), 2, "{d:#?}");
+}
+
+#[test]
+fn unterminated_string() {
+    let d = one_err(&layer_src("k1 type \"hello"));
+    assert_eq!(d.message, "unterminated string");
+}
+
+#[test]
+fn too_large_config_is_a_clear_error() {
+    let long = "x".repeat(250);
+    let keys: String = (1..=4).map(|k| format!("k{k} type \"{long}{k}\"\n")).collect();
+    let src = format!("layer a {{ {keys} }}\nlayer b {{ {} }}", keys.replace("x", "y"));
+    let d = one_err(&src);
+    assert!(d.message.starts_with("config is ") && d.message.contains("at most 508"), "{d:?}");
+}
+
+#[test]
+fn render_underlines_the_error() {
+    let src = layer_src("k1 cmd+copy");
+    let out = render(&compile(&src).unwrap_err(), "layout.p4", &src, false);
+    assert!(out.contains("unknown key `copy`"), "{out}");
+    assert!(out.contains("layout.p4:2:8"), "{out}");
+    assert!(out.contains("did you mean `cmd+c`?"), "{out}");
+}
+
+#[test]
+fn readme_examples_compile() {
+    let readme = std::fs::read_to_string(firmware_dir().join("../README.md")).unwrap();
+    let blocks: Vec<&str> = readme.split("```p4\n").skip(1).map(|b| b.split("```").next().unwrap()).collect();
+    assert!(!blocks.is_empty(), "no ```p4 blocks in README.md");
+    for b in blocks {
+        compile(b).unwrap_or_else(|d| panic!("README example doesn't compile:\n{}", render(&d, "README.md", b, false)));
+    }
+}

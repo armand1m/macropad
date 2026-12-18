@@ -11,6 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 p4-blob = { path = "../p4-blob" }
+p4-lang = { path = "../p4-lang" }
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 hidapi = "2"

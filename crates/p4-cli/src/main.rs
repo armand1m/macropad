@@ -6,7 +6,8 @@ use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use device::Device;
 use p4_blob::*;
-use std::path::PathBuf;
+use std::io::IsTerminal;
+use std::path::{Path, PathBuf};
 
 #[derive(Parser)]
 #[command(name = "push4", version, about = "Configure the Push-4 macropad")]
@@ -19,13 +20,23 @@ struct Cli {
 enum Cmd {
     /// Show what the connected macropad is running
     Info,
-    /// Upload a compiled config blob (.bin) live (RAM only; add --save to keep it)
+    /// Check a .p4 config for errors without touching the macropad
+    Check { file: PathBuf },
+    /// Compile a .p4 config to the binary blob the firmware loads
+    Build {
+        file: PathBuf,
+        /// Output file (default: the input with a .bin extension)
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+    },
+    /// Upload a config (.p4, or a compiled .bin) live: RAM only, unless --save
     Upload {
         file: PathBuf,
+        /// Also save it to flash, so it survives unplugging (uses one of ~800 flash writes)
         #[arg(long)]
         save: bool,
     },
-    /// Upload a built-in demo config that exercises every LED effect (RAM only)
+    /// Upload examples/demo.p4, which exercises every LED effect (RAM only)
     Demo,
     /// Persist the live config to flash (uses one of ~800 flash writes)
     Save,
@@ -50,7 +61,7 @@ enum Cmd {
         #[arg(default_value_t = 64)]
         len: usize,
     },
-    /// Write the built-in default config as a blob file
+    /// Write the built-in default config (examples/default.p4) as a blob file
     DumpDefault { out: PathBuf },
 }
 
@@ -67,7 +78,7 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.cmd {
         Cmd::DumpDefault { out } => {
-            std::fs::write(&out, builtin_default().encode()?)?;
+            std::fs::write(&out, p4_lang::default_config().encode()?)?;
             println!("wrote {}", out.display());
         }
         Cmd::Info => {
@@ -87,17 +98,27 @@ fn main() -> Result<()> {
                 println!("  an upload is in progress");
             }
         }
+        Cmd::Check { file } => {
+            let blob = load_config(&file)?;
+            println!("{}: ok, {}", file.display(), summary(&blob));
+        }
+        Cmd::Build { file, out } => {
+            let blob = load_config(&file)?;
+            let out = out.unwrap_or_else(|| file.with_extension("bin"));
+            std::fs::write(&out, &blob).with_context(|| format!("writing {}", out.display()))?;
+            println!("wrote {}: {}", out.display(), summary(&blob));
+        }
         Cmd::Upload { file, save } => {
-            let blob = std::fs::read(&file).with_context(|| format!("reading {}", file.display()))?;
+            let blob = load_config(&file)?;
             let mut d = Device::open()?;
             d.upload(&blob)?;
-            println!("uploaded {} bytes (live)", blob.len());
+            println!("uploaded {}: {} (live)", file.display(), summary(&blob));
             if save {
                 println!("saved to flash (save #{})", d.save()?);
             }
         }
         Cmd::Demo => {
-            let blob = builtin_demo().encode()?;
+            let blob = p4_lang::demo_config().encode()?;
             let mut d = Device::open()?;
             d.upload(&blob)?;
             println!(
@@ -145,6 +166,36 @@ fn main() -> Result<()> {
 
 /// A config that exercises the engine: every idle and press effect, a typed macro,
 /// tap/hold, repeat-while-held mouse movement, and a combo.
+/// A config from a .p4 source (compiled, with errors rendered against the source)
+/// or an already compiled .bin (verified).
+fn load_config(path: &Path) -> Result<Vec<u8>> {
+    let data = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+    if path.extension().is_some_and(|e| e == "bin") {
+        verify(&data).with_context(|| format!("{} is not a valid config blob", path.display()))?;
+        return Ok(data);
+    }
+    let src = String::from_utf8(data).with_context(|| format!("{} is not UTF-8 text", path.display()))?;
+    p4_lang::compile_blob(&src).map_err(|diags| {
+        let name = path.display().to_string();
+        eprint!("{}", p4_lang::render(&diags, &name, &src, std::io::stderr().is_terminal()));
+        let n = diags.len();
+        anyhow::anyhow!("{name}: {n} error{}", if n == 1 { "" } else { "s" })
+    })
+}
+
+fn summary(blob: &[u8]) -> String {
+    let combos = blob[hdr::N_COMBOS];
+    format!(
+        "{} layer{}, {} combo{}, {} of {} bytes",
+        blob[hdr::N_LAYERS],
+        if blob[hdr::N_LAYERS] == 1 { "" } else { "s" },
+        combos,
+        if combos == 1 { "" } else { "s" },
+        blob.len(),
+        MAX_BLOB
+    )
+}
+
 fn parse_addr(s: &str) -> std::result::Result<u16, String> {
     let r = match s.strip_prefix("0x") {
         Some(h) => u16::from_str_radix(h, 16),
@@ -157,7 +208,7 @@ fn parse_addr(s: &str) -> std::result::Result<u16, String> {
 mod tests {
     #[test]
     fn demo_config_fits_and_verifies() {
-        let blob = super::builtin_demo().encode().unwrap();
+        let blob = p4_lang::demo_config().encode().unwrap();
         assert!(blob.len() <= p4_blob::MAX_BLOB);
         p4_blob::verify(&blob).unwrap();
     }

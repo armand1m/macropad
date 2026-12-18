@@ -178,8 +178,3 @@ pub fn c_blob(name: &str, comment: &str, cfg: &Config) -> Result<String, BlobErr
     Ok(o)
 }
 
-/// The demo config as the engine-test fixture `firmware/test/demo_blob.c`.
-pub fn demo_c_fixture() -> String {
-    c_blob("demo_blob", "The `push4 demo` config, for the engine tests.", &crate::builtin_demo())
-        .expect("demo config encodes")
-}
