@@ -1,0 +1,17 @@
+[package]
+name = "p4rs"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["lib"]
+
+[profile.release]
+opt-level = "s"
+panic = "abort"
+codegen-units = 1
+debug = false
+overflow-checks = false
+
+# Standalone: built for msp430 with -Zbuild-std, not part of the main workspace.
+[workspace]

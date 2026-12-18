@@ -153,6 +153,7 @@ The CH552's program flash is rated for only about **200 writes**. So:
 | `crates/p4-cli` | `push4`: check, sim, build, upload, save, flash-firmware, and more |
 | `firmware/` | the C engine running on the chip (SDCC): keys, tap-hold, combos, macros, LEDs, USB |
 | `examples/` | `default.p4` (compiled into the firmware as its fallback) and `demo.p4` |
+| `research/rust-on-8051/` | an experiment running Rust on the chip itself, and its findings |
 
 The chip is an 8051, which Rust can't target, so the code on the chip is C and everything
 around it is Rust. The Rust side generates the C header and the built-in config
