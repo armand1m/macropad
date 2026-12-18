@@ -118,6 +118,12 @@ void proto_poll(void) {
       st = store_save();
       if(st == ST_OK) source = SRC_FLASH;
       d[0] = (uint8_t)store_seq(); d[1] = (uint8_t)(store_seq() >> 8);
+      for(i = 0; i < 6; i++) d[2 + i] = store_diag[i];
+      break;
+
+    case CMD_READ_FLASH:                          // off = code address
+      if(n > PROTO_REPORT_SIZE - 3 || off + n > 0x4000) { st = ST_RANGE; break; }
+      for(i = 0; i < n; i++) d[i] = ((__code uint8_t *)off)[i];
       break;
 
     case CMD_READ:

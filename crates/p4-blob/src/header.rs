@@ -52,6 +52,7 @@ pub fn c_header() -> String {
         ("CMD_BOOTLOADER", proto::CMD_BOOTLOADER),
         ("CMD_IDENTIFY", proto::CMD_IDENTIFY),
         ("CMD_LOAD_DEFAULT", proto::CMD_LOAD_DEFAULT),
+        ("CMD_READ_FLASH", proto::CMD_READ_FLASH),
         ("ST_OK", proto::ST_OK),
         ("ST_BUSY", proto::ST_BUSY),
         ("ST_BAD_CMD", proto::ST_BAD_CMD),

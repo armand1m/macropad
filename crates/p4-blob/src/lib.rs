@@ -98,6 +98,8 @@ pub mod proto {
     pub const CMD_IDENTIFY: u8 = 0x08;
     /// make the built-in default config live (RAM only)
     pub const CMD_LOAD_DEFAULT: u8 = 0x09;
+    /// address u16, count u8: read raw code flash (diagnostics, e.g. the config slots)
+    pub const CMD_READ_FLASH: u8 = 0x0A;
     /// Largest chunk in a WRITE/READ: report minus [cmd, seq, off_lo, off_hi, count].
     pub const CHUNK: usize = REPORT_SIZE - 5;
 

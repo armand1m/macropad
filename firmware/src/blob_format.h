@@ -37,6 +37,7 @@
 #define CMD_BOOTLOADER               0x07
 #define CMD_IDENTIFY                 0x08
 #define CMD_LOAD_DEFAULT             0x09
+#define CMD_READ_FLASH               0x0A
 #define ST_OK                        0x00
 #define ST_BUSY                      0x01
 #define ST_BAD_CMD                   0x02

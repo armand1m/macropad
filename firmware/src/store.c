@@ -13,6 +13,10 @@
 #include "engine.h"
 #include "store.h"
 
+// What the last save did, for `push4 save` to explain a failure:
+// [stage, ROM_STATUS of the last write, address lo, address hi, expected, actual]
+__xdata uint8_t store_diag[6];
+
 static __xdata uint16_t cur_seq;
 static __xdata uint8_t  cur_slot = 0xFF;     // 0xFF = nothing saved
 
@@ -73,15 +77,27 @@ static void flash_unlock(uint8_t on) {
   SAFE_MOD = 0x00;
 }
 
-// Write bytes a (at even addr) and b (at addr+1). Per WCH's IAP examples (Keil,
-// big-endian), ROM_DATA_H lands at the even address.
+// Write bytes a (at even addr) and b (at addr+1). ROM_DATA_L lands at the even address:
+// the chip stores the word little-endian. (WCH's Keil examples suggest the opposite;
+// following them left every byte pair swapped on a real CH552.)
+static void diag_mismatch(uint16_t addr, uint8_t expected, uint8_t actual) {
+  store_diag[0] = SAVE_MISMATCH;
+  store_diag[2] = (uint8_t)addr; store_diag[3] = (uint8_t)(addr >> 8);
+  store_diag[4] = expected; store_diag[5] = actual;
+}
+
 static uint8_t flash_word(uint16_t addr, uint8_t a, uint8_t b) {
   ROM_ADDR_L = (uint8_t)addr;
   ROM_ADDR_H = (uint8_t)(addr >> 8);
-  ROM_DATA_H = a;
-  ROM_DATA_L = b;
+  ROM_DATA_L = a;
+  ROM_DATA_H = b;
   ROM_CTRL = ROM_CMD_WRITE;                  // CPU stalls until done
-  return (ROM_STATUS ^ bROM_ADDR_OK) == 0;   // address valid, no command error
+  store_diag[1] = ROM_STATUS;
+  if((ROM_STATUS ^ bROM_ADDR_OK) == 0) return 1;   // address valid, no command error
+  store_diag[0] = SAVE_REFUSED;
+  store_diag[2] = (uint8_t)addr; store_diag[3] = (uint8_t)(addr >> 8);
+  store_diag[4] = a; store_diag[5] = b;
+  return 0;
 }
 
 uint8_t store_save(void) {
@@ -90,6 +106,7 @@ uint8_t store_save(void) {
   __code uint8_t *p;
 
   // unchanged since the last save? don't spend a flash cycle
+  store_diag[0] = SAVE_OK;
   if(cur_slot != 0xFF) {
     p = slot_ptr(cur_slot) + STORE_SLOT_HEADER;
     for(i = 0; i < len && p[i] == cfg[i]; i++);
@@ -110,8 +127,13 @@ uint8_t store_save(void) {
 
   // verify by reading back through the code address space
   p = slot_ptr(slot);
-  if(ok) ok = slot_header_ok(slot) && rd16c(p) == seq;
-  for(i = 0; ok && i < len; i++) ok = (p[STORE_SLOT_HEADER + i] == cfg[i]);
+  if(ok && p[0] != (uint8_t)seq) { diag_mismatch(base, (uint8_t)seq, p[0]); ok = 0; }
+  if(ok && !slot_header_ok(slot)) { diag_mismatch(base + 2, (uint8_t)~seq, p[2]); ok = 0; }
+  for(i = 0; ok && i < len; i++)
+    if(p[STORE_SLOT_HEADER + i] != cfg[i]) {
+      diag_mismatch(base + STORE_SLOT_HEADER + i, cfg[i], p[STORE_SLOT_HEADER + i]);
+      ok = 0;
+    }
   if(!ok) return ST_FLASH;
 
   cur_slot = slot;

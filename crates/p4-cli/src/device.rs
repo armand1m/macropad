@@ -50,6 +50,19 @@ impl Device {
 
     /// Send a command and wait for its response; returns the response data bytes.
     pub fn command(&mut self, cmd: u8, args: &[u8], timeout: Duration) -> Result<Vec<u8>> {
+        let (status, data) = self.command_status(cmd, args, timeout)?;
+        match status {
+            proto::ST_OK => Ok(data),
+            proto::ST_BAD_CMD => bail!("device rejected command {cmd:#04x}"),
+            proto::ST_RANGE => bail!("command {cmd:#04x}: offset or length out of range"),
+            proto::ST_CRC => bail!("the device rejected the config (CRC/header check failed); it went back to the saved one"),
+            proto::ST_FLASH => bail!("writing flash failed (read-back mismatch)"),
+            s => bail!("unknown status {s:#04x}"),
+        }
+    }
+
+    /// Send a command; return the device's status byte and response data unjudged.
+    pub fn command_status(&mut self, cmd: u8, args: &[u8], timeout: Duration) -> Result<(u8, Vec<u8>)> {
         self.seq = self.seq.wrapping_add(1);
         let mut out = [0u8; proto::REPORT_SIZE + 1]; // [report id 0, payload...]
         out[1] = cmd;
@@ -64,14 +77,7 @@ impl Device {
             // Some backends return the report without the leading report-id byte.
             let r = if n == proto::REPORT_SIZE { &buf[..n] } else { &buf[1..] };
             if r[0] != proto::ST_BUSY && r[1] == cmd && r[2] == self.seq {
-                return match r[0] {
-                    proto::ST_OK => Ok(r[3..].to_vec()),
-                    proto::ST_BAD_CMD => bail!("device rejected command {cmd:#04x}"),
-                    proto::ST_RANGE => bail!("command {cmd:#04x}: offset or length out of range"),
-                    proto::ST_CRC => bail!("the device rejected the config (CRC/header check failed); it went back to the saved one"),
-                    proto::ST_FLASH => bail!("writing flash failed (read-back mismatch)"),
-                    s => bail!("unknown status {s:#04x}"),
-                };
+                return Ok((r[0], r[3..].to_vec()));
             }
             if start.elapsed() > timeout {
                 bail!("timed out waiting for the device to answer command {cmd:#04x}");
@@ -128,13 +134,64 @@ impl Device {
         Ok(out)
     }
 
-    /// Persist the live config to flash; returns the new save count.
+    /// Persist the live config to flash; returns the new save count. On failure the
+    /// error explains what the chip reported.
     pub fn save(&mut self) -> Result<u16> {
-        let d = self.command(proto::CMD_SAVE, &[], Duration::from_secs(10))?;
-        Ok(u16::from_le_bytes([d[0], d[1]]))
+        let (st, d) = self.command_status(proto::CMD_SAVE, &[], Duration::from_secs(10))?;
+        match st {
+            proto::ST_OK => Ok(u16::from_le_bytes([d[0], d[1]])),
+            proto::ST_FLASH => bail!("{}", explain_save_failure(&d[2..8])),
+            proto::ST_BAD_CMD => bail!("can't save while an upload is in progress"),
+            s => bail!("save failed with status {s:#04x}"),
+        }
+    }
+
+    /// Read raw code flash, e.g. the config slots (diagnostics).
+    pub fn read_flash(&mut self, addr: u16, len: usize) -> Result<Vec<u8>> {
+        let mut out = Vec::with_capacity(len);
+        let step = proto::REPORT_SIZE - 3;
+        while out.len() < len {
+            let n = step.min(len - out.len());
+            let mut args = (addr + out.len() as u16).to_le_bytes().to_vec();
+            args.push(n as u8);
+            let d = self.command(proto::CMD_READ_FLASH, &args, Duration::from_secs(1))?;
+            out.extend(&d[..n]);
+        }
+        Ok(out)
     }
 
     pub fn simple(&mut self, cmd: u8) -> Result<()> {
         self.command(cmd, &[], Duration::from_secs(1)).map(|_| ())
+    }
+}
+
+/// Turn the firmware's save diagnostics [stage, ROM_STATUS, addr lo, addr hi, expected,
+/// actual] into a sentence.
+pub fn explain_save_failure(diag: &[u8]) -> String {
+    let addr = u16::from_le_bytes([diag[2], diag[3]]);
+    match diag[0] {
+        1 => format!(
+            "the chip refused to write flash at {addr:#06x} (ROM_STATUS {:#04x}). \
+             Code-flash writes need the CH552 on a 5 V supply.",
+            diag[1]
+        ),
+        2 => format!(
+            "flash at {addr:#06x} reads {:#04x} after writing {:#04x} (ROM_STATUS {:#04x}). \
+             Inspect the slot with `push4 peek`.",
+            diag[5], diag[4], diag[1]
+        ),
+        s => format!("writing flash failed (diagnostic stage {s})"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::explain_save_failure;
+
+    #[test]
+    fn explains_refused_and_mismatched_writes() {
+        assert!(explain_save_failure(&[1, 0x00, 0x04, 0x30, 0x50, 0x34]).contains("refused to write flash at 0x3004"));
+        let m = explain_save_failure(&[2, 0x40, 0x05, 0x30, 0x34, 0x50]);
+        assert!(m.contains("0x3005 reads 0x50 after writing 0x34"), "{m}");
     }
 }

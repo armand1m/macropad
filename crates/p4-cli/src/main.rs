@@ -41,6 +41,15 @@ enum Cmd {
     Identify,
     /// Reboot into the USB bootloader for a firmware update
     Bootloader,
+    /// Hex-dump raw code flash, e.g. a config slot at 0x3000 (diagnostics)
+    Peek {
+        /// Address, e.g. 0x3000
+        #[arg(value_parser = parse_addr)]
+        addr: u16,
+        /// Number of bytes
+        #[arg(default_value_t = 64)]
+        len: usize,
+    },
     /// Write the built-in default config as a blob file
     DumpDefault { out: PathBuf },
 }
@@ -119,6 +128,13 @@ fn main() -> Result<()> {
             println!("built-in default is live (the saved config loads again after a replug)");
         }
         Cmd::Identify => Device::open()?.simple(proto::CMD_IDENTIFY)?,
+        Cmd::Peek { addr, len } => {
+            let bytes = Device::open()?.read_flash(addr, len)?;
+            for (i, row) in bytes.chunks(16).enumerate() {
+                let hex: Vec<String> = row.iter().map(|b| format!("{b:02x}")).collect();
+                println!("{:04x}  {}", addr as usize + i * 16, hex.join(" "));
+            }
+        }
         Cmd::Bootloader => {
             Device::open()?.simple(proto::CMD_BOOTLOADER)?;
             println!("rebooting into the bootloader");
@@ -129,6 +145,14 @@ fn main() -> Result<()> {
 
 /// A config that exercises the engine: every idle and press effect, a typed macro,
 /// tap/hold, repeat-while-held mouse movement, and a combo.
+fn parse_addr(s: &str) -> std::result::Result<u16, String> {
+    let r = match s.strip_prefix("0x") {
+        Some(h) => u16::from_str_radix(h, 16),
+        None => s.parse(),
+    };
+    r.map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
