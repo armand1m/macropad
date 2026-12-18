@@ -1,0 +1,52 @@
+# Push-4 Layers firmware (CH552G) - build with SDCC, flash with ch55xtool
+#
+#   make            build build/push4-layers.bin
+#   make flash      reset the board into its bootloader (if possible) and flash
+#   make clean
+
+F_CPU      = 16000000
+CODE_SIZE  = 0x3800      # 14 KB application flash (bootloader lives above)
+XRAM_SIZE  = 0x0300
+XRAM_LOC   = 0x0100      # 0x0000-0x00FF reserved for USB endpoint buffers
+
+SRC_DIR    = src
+BUILD_DIR  = build
+TARGET     = push4-layers
+
+CC         = sdcc
+CFLAGS     = -mmcs51 --model-small --no-xinit-opt -DF_CPU=$(F_CPU) -I$(SRC_DIR)
+LFLAGS     = --code-size $(CODE_SIZE) --xram-size $(XRAM_SIZE) --xram-loc $(XRAM_LOC)
+
+# main.c must be linked first (it holds the interrupt vector)
+SOURCES    = $(SRC_DIR)/main.c $(filter-out $(SRC_DIR)/main.c,$(wildcard $(SRC_DIR)/*.c))
+RELS       = $(patsubst $(SRC_DIR)/%.c,$(BUILD_DIR)/%.rel,$(SOURCES))
+HEADERS    = $(wildcard $(SRC_DIR)/*.h)
+
+PYTHON     = .venv/bin/python3
+CH55XTOOL  = .venv/bin/ch55xtool
+
+.PHONY: all flash clean size
+
+all: $(BUILD_DIR)/$(TARGET).bin size
+
+$(BUILD_DIR)/%.rel: $(SRC_DIR)/%.c $(HEADERS) | $(BUILD_DIR)
+	$(CC) -c $(CFLAGS) -o $@ $<
+
+$(BUILD_DIR)/$(TARGET).ihx: $(RELS)
+	$(CC) $(CFLAGS) $(LFLAGS) -o $@ $(RELS)
+
+$(BUILD_DIR)/$(TARGET).bin: $(BUILD_DIR)/$(TARGET).ihx
+	makebin -p $< $@
+
+size: $(BUILD_DIR)/$(TARGET).bin
+	@echo "Firmware size: $$(wc -c < $<) / $$(( $(CODE_SIZE) )) bytes"
+
+$(BUILD_DIR):
+	mkdir -p $@
+
+flash: $(BUILD_DIR)/$(TARGET).bin
+	$(PYTHON) -I tools/enter_bootloader.py
+	sh tools/flash.sh $<
+
+clean:
+	rm -rf $(BUILD_DIR)
