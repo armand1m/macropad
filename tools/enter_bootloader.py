@@ -24,7 +24,12 @@ def usb_ids():
 
 
 def in_bootloader():
-    return BOOT in usb_ids()
+    # Match on the product ID alone: while macOS is still deciding whether to allow a
+    # new accessory, ioreg can omit or zero its idVendor.
+    out = subprocess.run(["ioreg", "-p", "IOUSB", "-l", "-w0"],
+                         capture_output=True, text=True).stdout
+    return any(l.split("=")[1].strip() == BOOT[1]
+               for l in out.splitlines() if '"idProduct" = ' in l)
 
 
 if in_bootloader():

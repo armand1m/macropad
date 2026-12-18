@@ -29,8 +29,13 @@ CH55XTOOL  = .venv/bin/ch55xtool
 
 all: $(BUILD_DIR)/$(TARGET).bin size
 
+# Code reached from the USB interrupt must not share SDCC's overlay segment with the
+# main loop: an interrupt landing inside an engine function would overwrite its locals.
+ISR_OBJS   = $(BUILD_DIR)/usb_handler.rel $(BUILD_DIR)/usb_hid.rel $(BUILD_DIR)/proto.rel
+$(ISR_OBJS): EXTRA_CFLAGS = --nooverlay
+
 $(BUILD_DIR)/%.rel: $(SRC_DIR)/%.c $(HEADERS) | $(BUILD_DIR)
-	$(CC) -c $(CFLAGS) -o $@ $<
+	$(CC) -c $(CFLAGS) $(EXTRA_CFLAGS) -o $@ $<
 
 $(BUILD_DIR)/$(TARGET).ihx: $(RELS)
 	$(CC) $(CFLAGS) $(LFLAGS) -o $@ $(RELS)

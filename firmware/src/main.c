@@ -23,6 +23,23 @@
 
 void proto_load_boot_config(void);
 
+// SDCC's startup clears internal RAM but not xRAM, and after a jump from the bootloader
+// xRAM holds its leftovers. Zero all 1 KB before C initialisation runs, so every
+// uninitialised __xdata variable really starts at 0 (as it does in the host tests).
+unsigned char __sdcc_external_startup(void) __naked {
+  __asm
+    mov  dptr, #0x0000
+00001$:
+    clr  a
+    movx @dptr, a
+    inc  dptr
+    mov  a, dph
+    cjne a, #0x04, 00001$
+    mov  dpl, #0x00          ; return 0: continue with normal C initialisation
+    ret
+  __endasm;
+}
+
 void USB_interrupt(void);
 void USB_ISR(void) __interrupt(INT_NO_USB) {
   USB_interrupt();
@@ -70,7 +87,11 @@ static void leds_fill(uint8_t r, uint8_t g, uint8_t b) {
 
 void hal_bootloader(void) {
   leds_fill(60, 15, 0);                       // orange
-  DLY_ms(10);
+  // Detach from the bus long enough for the host to see an unplug; otherwise the
+  // bootloader re-attaches within a millisecond and macOS never re-enumerates.
+  USB_CTRL  = 0;
+  UDEV_CTRL = 0;
+  DLY_ms(100);
   BOOT_now();
 }
 
