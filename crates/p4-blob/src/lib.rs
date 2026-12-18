@@ -43,8 +43,8 @@ pub const MAGIC: [u8; 2] = *b"P4";
 pub const VERSION: u8 = 1;
 /// Engine tick in milliseconds; all `*_ticks` fields count these.
 pub const TICK_MS: u32 = 5;
-/// Largest blob the engine accepts (xRAM buffer size).
-pub const MAX_BLOB: usize = 512;
+/// Largest blob the engine accepts (its xRAM buffer); a flash slot is this + the slot header.
+pub const MAX_BLOB: usize = 508;
 pub const NUM_KEYS: usize = 4;
 pub const MAX_LAYERS: usize = 16;
 pub const MAX_COMBOS: usize = 8;
@@ -55,6 +55,65 @@ pub const COMBO_SIZE: usize = 3;
 pub const EFFECT_SIZE: usize = 6;
 /// The CRC covers bytes `CRC_START..length`.
 pub const CRC_START: usize = 8;
+
+/// Persistent storage: a ring of slots in code flash, below the bootloader (0x3800).
+/// Code flash survives only ~200 program cycles (CH552 datasheet 6.2), so saves rotate
+/// through the slots and only happen on explicit request.
+pub mod store {
+    /// 4 slots x 512 B at 0x3000-0x37FF; the firmware gets the 12 KB below.
+    /// 4 slots x ~200 cycles = roughly 800 saves.
+    pub const FLASH_BASE: u16 = 0x3000;
+    pub const SLOT_SIZE: u16 = 512;
+    pub const SLOT_COUNT: u8 = 4;
+    /// Slot header: sequence number u16, then its bitwise complement u16.
+    pub const SLOT_HEADER: u16 = 4;
+    /// Application code must stay below this address.
+    pub const CODE_LIMIT: u16 = FLASH_BASE;
+}
+
+/// Config protocol over HID feature reports on the vendor interface (interface 1).
+/// The host sends a command with SET_REPORT and polls GET_REPORT for the response.
+pub mod proto {
+    pub const VERSION: u8 = 1;
+    /// Feature report payload size (no report ID).
+    pub const REPORT_SIZE: usize = 64;
+    /// Vendor usage page / usage of the config interface.
+    pub const USAGE_PAGE: u16 = 0xFF50;
+    pub const USAGE: u8 = 0x34;
+
+    // command: [cmd, seq, args..., data...]
+    pub const CMD_HELLO: u8 = 0x01;
+    /// total length u16: pause the engine and start writing a blob into RAM
+    pub const CMD_BEGIN: u8 = 0x02;
+    /// offset u16, count u8, data: write a chunk
+    pub const CMD_WRITE: u8 = 0x03;
+    /// verify the written blob and make it live (RAM only)
+    pub const CMD_COMMIT: u8 = 0x04;
+    /// persist the live blob to the next flash slot
+    pub const CMD_SAVE: u8 = 0x05;
+    /// offset u16, count u8: read back the live blob
+    pub const CMD_READ: u8 = 0x06;
+    pub const CMD_BOOTLOADER: u8 = 0x07;
+    /// blink the LEDs
+    pub const CMD_IDENTIFY: u8 = 0x08;
+    /// make the built-in default config live (RAM only)
+    pub const CMD_LOAD_DEFAULT: u8 = 0x09;
+    /// Largest chunk in a WRITE/READ: report minus [cmd, seq, off_lo, off_hi, count].
+    pub const CHUNK: usize = REPORT_SIZE - 5;
+
+    // response: [status, cmd, seq, data...]
+    pub const ST_OK: u8 = 0x00;
+    pub const ST_BUSY: u8 = 0x01;
+    pub const ST_BAD_CMD: u8 = 0x02;
+    pub const ST_RANGE: u8 = 0x03;
+    pub const ST_CRC: u8 = 0x04;
+    pub const ST_FLASH: u8 = 0x05;
+
+    /// Where the live config came from (HELLO response).
+    pub const SRC_BUILTIN: u8 = 0;
+    pub const SRC_FLASH: u8 = 1;
+    pub const SRC_RAM: u8 = 2;
+}
 
 /// Header field offsets.
 pub mod hdr {

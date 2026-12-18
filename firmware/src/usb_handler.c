@@ -103,9 +103,13 @@ void USB_EP0_SETUP(void) {
 
             #ifdef USB_REPORT_DESCR
             case USB_DESCR_TYP_REPORT:
-              if(USB_setupBuf->wValueL == 0) {
+              if(USB_setupBuf->wValueL == 0 && USB_setupBuf->wIndexL == 0) {
                 pDescr = USB_REPORT_DESCR;
                 len = USB_REPORT_DESCR_LEN;
+              }
+              else if(USB_setupBuf->wValueL == 0 && USB_setupBuf->wIndexL == 1) {
+                pDescr = VendorReportDescr;
+                len = VendorReportDescrLen;
               }
               else len = 0xff;
               break;
@@ -319,6 +323,13 @@ void USB_EP0_IN(void) {
 }
 
 void USB_EP0_OUT(void) {
+  #ifdef USB_EP0_DATA_OUT_handler
+  if(USB_EP0_DATA_OUT_handler()) {                // class request data stage consumed:
+    UEP0_T_LEN = 0;                               // ACK the status stage with a ZLP (DATA1)
+    UEP0_CTRL  = bUEP_T_TOG | UEP_R_RES_ACK | UEP_T_RES_ACK;
+    return;
+  }
+  #endif
   UEP0_T_LEN = 0;
   UEP0_CTRL |= UEP_R_RES_ACK | UEP_T_RES_NAK;     // respond Nak
 }

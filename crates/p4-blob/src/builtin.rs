@@ -29,8 +29,9 @@ fn layer_key() -> Option<Binding> {
 fn layer(color: Rgb, keys: [Option<Binding>; NUM_KEYS]) -> Layer {
     Layer {
         color,
-        idle: Effect { kind: idle::SOLID, speed: 0, color, param: 0 },
-        press: Effect { kind: press::FADE, speed: 30, color: Rgb(255, 255, 255), param: 0 },
+        // dim layer color at rest, full layer color on press fading out over 300 ms
+        idle: Effect { kind: idle::SOLID, speed: 0, color: Rgb(color.0 / 6, color.1 / 6, color.2 / 6), param: 0 },
+        press: Effect { kind: press::FADE, speed: 30, color, param: 0 },
         flags: 0,
         keys,
     }
@@ -46,7 +47,7 @@ pub fn builtin_default() -> Config {
     Config {
         tapping_term_ticks: 40, // 200 ms
         combo_term_ticks: 10,   // 50 ms
-        brightness: 32,
+        brightness: 160, // global cap: 4 LEDs at full white would exceed the 150 mA USB budget
         layers: vec![
             layer(Rgb(0, 80, 255), [media(0xB6), media(0xCD), media(0xB5), layer_key()]),
             layer(Rgb(0, 255, 60), [media(0xEA), media(0xE2), media(0xE9), layer_key()]),

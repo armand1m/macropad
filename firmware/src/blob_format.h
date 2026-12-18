@@ -7,7 +7,7 @@
 #define BLOB_MAGIC1                  0x34
 #define BLOB_VERSION                 1
 #define BLOB_TICK_MS                 5
-#define BLOB_MAX                     512
+#define BLOB_MAX                     508
 #define BLOB_NUM_KEYS                4
 #define BLOB_MAX_LAYERS              16
 #define BLOB_MAX_COMBOS              8
@@ -15,6 +15,37 @@
 #define BLOB_LAYER_SIZE              24
 #define BLOB_COMBO_SIZE              3
 #define BLOB_CRC_START               8
+
+// ---- flash store ----
+#define STORE_FLASH_BASE             0x3000
+#define STORE_SLOT_SIZE              512
+#define STORE_SLOT_COUNT             4
+#define STORE_SLOT_HEADER            4
+
+// ---- config protocol ----
+#define PROTO_VERSION                1
+#define PROTO_REPORT_SIZE            64
+#define PROTO_USAGE_PAGE             0xFF50
+#define PROTO_USAGE                  0x34
+#define PROTO_CHUNK                  59
+#define CMD_HELLO                    0x01
+#define CMD_BEGIN                    0x02
+#define CMD_WRITE                    0x03
+#define CMD_COMMIT                   0x04
+#define CMD_SAVE                     0x05
+#define CMD_READ                     0x06
+#define CMD_BOOTLOADER               0x07
+#define CMD_IDENTIFY                 0x08
+#define CMD_LOAD_DEFAULT             0x09
+#define ST_OK                        0x00
+#define ST_BUSY                      0x01
+#define ST_BAD_CMD                   0x02
+#define ST_RANGE                     0x03
+#define ST_CRC                       0x04
+#define ST_FLASH                     0x05
+#define SRC_BUILTIN                  0x00
+#define SRC_FLASH                    0x01
+#define SRC_RAM                      0x02
 
 // ---- header offsets ----
 #define HDR_VERSION                  2

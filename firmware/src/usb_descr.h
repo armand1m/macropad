@@ -19,17 +19,20 @@
 // ===================================================================================
 // USB Endpoint Addresses and Sizes
 // ===================================================================================
-#define EP0_SIZE        8
-#define EP1_SIZE        8
-#define EP2_SIZE        8
+#define EP0_SIZE        64          // 64 so a whole config feature report fits one packet
+#define EP1_SIZE        8           // interface 0 IN: keyboard / consumer / mouse reports
+#define EP2_SIZE        8           // interface 0 OUT: keyboard LEDs
+#define EP3_SIZE        8           // interface 1 IN: required by HID, never used
 
 #define EP0_ADDR        0
 #define EP1_ADDR        (EP0_ADDR + EP0_BUF_SIZE)
 #define EP2_ADDR        (EP1_ADDR + EP1_BUF_SIZE)
+#define EP3_ADDR        (EP2_ADDR + EP2_BUF_SIZE)
 
 #define EP0_BUF_SIZE    EP_BUF_SIZE(EP0_SIZE)
 #define EP1_BUF_SIZE    EP_BUF_SIZE(EP1_SIZE)
 #define EP2_BUF_SIZE    EP_BUF_SIZE(EP2_SIZE)
+#define EP3_BUF_SIZE    EP_BUF_SIZE(EP3_SIZE)
 
 #define EP_BUF_SIZE(x)  (x+2<64 ? x+2 : 64)
 
@@ -42,6 +45,9 @@ typedef struct _USB_CFG_DESCR_HID {
   USB_HID_DESCR hid0;
   USB_ENDP_DESCR ep1IN;
   USB_ENDP_DESCR ep2OUT;
+  USB_ITF_DESCR interface1;         // vendor config interface (see blob_format.h PROTO_*)
+  USB_HID_DESCR hid1;
+  USB_ENDP_DESCR ep3IN;
 } USB_CFG_DESCR_HID, *PUSB_CFG_DESCR_HID;
 typedef USB_CFG_DESCR_HID __xdata *PXUSB_CFG_DESCR_HID;
 
@@ -53,9 +59,15 @@ extern __code USB_CFG_DESCR_HID CfgDescr;
 // ===================================================================================
 extern __code uint8_t ReportDescr[];
 extern __code uint8_t ReportDescrLen;
+extern __code uint8_t VendorReportDescr[];
+extern __code uint8_t VendorReportDescrLen;
 
 #define USB_REPORT_DESCR      ReportDescr
 #define USB_REPORT_DESCR_LEN  ReportDescrLen
+
+#define REPORT_ID_KEYBOARD    1
+#define REPORT_ID_CONSUMER    2
+#define REPORT_ID_MOUSE       3
 
 // ===================================================================================
 // String Descriptors
@@ -65,10 +77,12 @@ extern __code uint16_t ManufDescr[];
 extern __code uint16_t ProdDescr[];
 extern __code uint16_t SerDescr[];
 extern __code uint16_t InterfDescr[];
+extern __code uint16_t ConfigItfDescr[];
 
 #define USB_STR_DESCR_i0    (uint8_t*)LangDescr
 #define USB_STR_DESCR_i1    (uint8_t*)ManufDescr
 #define USB_STR_DESCR_i2    (uint8_t*)ProdDescr
 #define USB_STR_DESCR_i3    (uint8_t*)SerDescr
 #define USB_STR_DESCR_i4    (uint8_t*)InterfDescr
+#define USB_STR_DESCR_i5    (uint8_t*)ConfigItfDescr
 #define USB_STR_DESCR_ix    (uint8_t*)SerDescr

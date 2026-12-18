@@ -26,6 +26,6 @@
 
 // USB descriptor strings
 #define MANUFACTURER_STR    'D','I','Y'
-#define PRODUCT_STR         'P','u','s','h','-','4',' ','L','a','y','e','r','s'
+#define PRODUCT_STR         'P','u','s','h','-','4'
 #define SERIAL_STR          'P','4','L','1'
 #define INTERFACE_STR       'H','I','D','-','K','e','y','b','o','a','r','d'

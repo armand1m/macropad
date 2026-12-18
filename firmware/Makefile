@@ -1,17 +1,17 @@
-# Push-4 Layers firmware (CH552G) - build with SDCC, flash with ch55xtool
+# Push-4 engine firmware (CH552G) - build with SDCC, flash with ch55xtool
 #
 #   make            build build/push4-layers.bin
 #   make flash      reset the board into its bootloader (if possible) and flash
 #   make clean
 
 F_CPU      = 16000000
-CODE_SIZE  = 0x3800      # 14 KB application flash (bootloader lives above)
-XRAM_SIZE  = 0x0300
+CODE_SIZE  = 0x3000      # 12 KB: code must stay below the config slots (STORE_FLASH_BASE)
+XRAM_SIZE  = 0x0300      # 0x0100-0x03FF
 XRAM_LOC   = 0x0100      # 0x0000-0x00FF reserved for USB endpoint buffers
 
 SRC_DIR    = src
 BUILD_DIR  = build
-TARGET     = push4-layers
+TARGET     = push4
 
 CC         = sdcc
 CFLAGS     = -mmcs51 --model-small --no-xinit-opt -DF_CPU=$(F_CPU) -I$(SRC_DIR)
@@ -25,7 +25,7 @@ HEADERS    = $(wildcard $(SRC_DIR)/*.h)
 PYTHON     = ../.venv/bin/python3
 CH55XTOOL  = .venv/bin/ch55xtool
 
-.PHONY: all flash clean size
+.PHONY: all flash clean size test
 
 all: $(BUILD_DIR)/$(TARGET).bin size
 
@@ -50,3 +50,9 @@ flash: $(BUILD_DIR)/$(TARGET).bin
 
 clean:
 	rm -rf $(BUILD_DIR)
+
+# Host test of the portable engine against the built-in default config
+test: $(BUILD_DIR)
+	cc -std=c99 -Wall -Wextra -O1 -I$(SRC_DIR) -o $(BUILD_DIR)/engine_test \
+	   test/engine_test.c $(SRC_DIR)/engine.c $(SRC_DIR)/default_blob.c
+	$(BUILD_DIR)/engine_test
