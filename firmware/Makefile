@@ -22,7 +22,7 @@ SOURCES    = $(SRC_DIR)/main.c $(filter-out $(SRC_DIR)/main.c,$(wildcard $(SRC_D
 RELS       = $(patsubst $(SRC_DIR)/%.c,$(BUILD_DIR)/%.rel,$(SOURCES))
 HEADERS    = $(wildcard $(SRC_DIR)/*.h)
 
-PYTHON     = .venv/bin/python3
+PYTHON     = ../.venv/bin/python3
 CH55XTOOL  = .venv/bin/ch55xtool
 
 .PHONY: all flash clean size
@@ -45,8 +45,8 @@ $(BUILD_DIR):
 	mkdir -p $@
 
 flash: $(BUILD_DIR)/$(TARGET).bin
-	$(PYTHON) -I tools/enter_bootloader.py
-	sh tools/flash.sh $<
+	$(PYTHON) -I ../tools/enter_bootloader.py
+	sh ../tools/flash.sh $<
 
 clean:
 	rm -rf $(BUILD_DIR)
