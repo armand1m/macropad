@@ -15,3 +15,4 @@ p4-lang = { path = "../p4-lang" }
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 hidapi = "2"
+nusb = "0.2"

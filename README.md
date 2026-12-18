@@ -134,16 +134,20 @@ around it is Rust. The Rust side generates the C header and the built-in config
 ```sh
 make test                       # everything that needs no board
 make -C firmware                # build the firmware (needs `brew install sdcc`)
-make -C firmware flash          # update it: reboots the board into its bootloader by itself
+make -C firmware flash          # update it (= push4 flash-firmware): writes and verifies, keeps saved configs
 ```
 
-`make test` runs the Rust tests, the C engine on the host (`firmware/test/engine_test.c`),
-checks on the compiled 8051 firmware in SDCC's `s51` simulator
-(`firmware/test/check_firmware.py`), and the flashing tool's tests. Each bug found on the
-real chip has a test that fails if it comes back.
+`make test` runs the Rust tests, the C engine on the host (`firmware/test/engine_test.c`)
+and checks on the compiled 8051 firmware in SDCC's `s51` simulator
+(`firmware/test/check_firmware.py`). Each bug found on the real chip has a test that fails
+if it comes back.
 
-Flashing needs a Python venv with `ch55xtool` (`python3 -m venv .venv && .venv/bin/pip
-install ch55xtool pyserial`, plus `brew install libusb`).
+`push4 flash-firmware` speaks WCH's bootloader protocol itself (over `nusb`, no libusb).
+It erases only the 12 KB code area, so saved configs survive. `--verify-only` checks
+what the board runs without writing anything. Its packets are pinned to
+[ch55xtool](https://github.com/MarsTechHAN/ch552tool)'s by test vectors that
+`tools/wch_vectors.py` generates from ch55xtool's own code. That script is the only
+thing that still needs Python and ch55xtool, and only to regenerate the vectors.
 
 **Recovery:** hold key 1 while plugging the board in to start the bootloader, whatever the
 firmware is doing. On macOS, accept the "Allow accessory to connect?" prompt when it

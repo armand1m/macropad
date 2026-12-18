@@ -1,7 +1,7 @@
-# Push-4 engine firmware (CH552G) - build with SDCC, flash with ch55xtool
+# Push-4 engine firmware (CH552G) - build with SDCC, flash with `push4 flash-firmware`
 #
-#   make            build build/push4-layers.bin
-#   make flash      reset the board into its bootloader (if possible) and flash
+#   make            build build/push4.bin
+#   make flash      reboot the board into its bootloader, write and verify (keeps saved configs)
 #   make clean
 
 F_CPU      = 16000000
@@ -22,8 +22,6 @@ SOURCES    = $(SRC_DIR)/main.c $(filter-out $(SRC_DIR)/main.c,$(wildcard $(SRC_D
 RELS       = $(patsubst $(SRC_DIR)/%.c,$(BUILD_DIR)/%.rel,$(SOURCES))
 HEADERS    = $(wildcard $(SRC_DIR)/*.h)
 
-PYTHON     = ../.venv/bin/python3
-CH55XTOOL  = .venv/bin/ch55xtool
 
 .PHONY: check all flash clean size test
 
@@ -50,8 +48,7 @@ $(BUILD_DIR):
 	mkdir -p $@
 
 flash: $(BUILD_DIR)/$(TARGET).bin
-	$(PYTHON) -I ../tools/enter_bootloader.py
-	sh ../tools/flash.sh $<
+	cargo run -q -p p4-cli -- flash-firmware $<
 
 clean:
 	rm -rf $(BUILD_DIR)

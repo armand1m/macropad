@@ -1,6 +1,7 @@
 //! `push4`: talk to the Push-4 macropad running the engine firmware.
 
 mod device;
+mod wch;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -8,6 +9,7 @@ use device::Device;
 use p4_blob::*;
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 #[derive(Parser)]
 #[command(name = "push4", version, about = "Configure the Push-4 macropad")]
@@ -52,6 +54,15 @@ enum Cmd {
     Identify,
     /// Reboot into the USB bootloader for a firmware update
     Bootloader,
+    /// Update the firmware: reboots the board into its bootloader, then erases,
+    /// writes and verifies. Saved configs are kept. Uses one flash write.
+    FlashFirmware {
+        /// Firmware image, .bin or .ihx (default: firmware/build/push4.bin)
+        file: Option<PathBuf>,
+        /// Only check whether the board already runs this image (writes nothing)
+        #[arg(long)]
+        verify_only: bool,
+    },
     /// Hex-dump raw code flash, e.g. a config slot at 0x3000 (diagnostics)
     Peek {
         /// Address, e.g. 0x3000
@@ -160,12 +171,11 @@ fn main() -> Result<()> {
             Device::open()?.simple(proto::CMD_BOOTLOADER)?;
             println!("rebooting into the bootloader");
         }
+        Cmd::FlashFirmware { file, verify_only } => flash_firmware(file, verify_only)?,
     }
     Ok(())
 }
 
-/// A config that exercises the engine: every idle and press effect, a typed macro,
-/// tap/hold, repeat-while-held mouse movement, and a combo.
 /// A config from a .p4 source (compiled, with errors rendered against the source)
 /// or an already compiled .bin (verified).
 fn load_config(path: &Path) -> Result<Vec<u8>> {
@@ -194,6 +204,69 @@ fn summary(blob: &[u8]) -> String {
         blob.len(),
         MAX_BLOB
     )
+}
+
+fn flash_firmware(file: Option<PathBuf>, verify_only: bool) -> Result<()> {
+    use std::io::Write;
+    let path = file.unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../firmware/build/push4.bin"));
+    let image = wch::load_image(&path)?;
+    println!("{}: {} bytes", path.display(), image.len());
+
+    match Device::open() {
+        Ok(mut d) => {
+            d.simple(proto::CMD_BOOTLOADER)?;
+            println!("asked the Push-4 to reboot into its bootloader");
+        }
+        Err(_) => println!(
+            "no Push-4 running the engine firmware; waiting for the bootloader.\n\
+             (Unplug it, hold key 1 while plugging it back in, and accept macOS's \"Allow accessory\" prompt.)"
+        ),
+    }
+    let mut bl = wch::Bootloader::new(wch::Usb::wait_and_open(Duration::from_secs(60))?, wch::Rng::from_time());
+    let info = bl.identify()?;
+    println!("found CH552 (bootloader {})", info.bootloader);
+
+    let total = image.len();
+    let tty = std::io::stdout().is_terminal();
+    let bar = |what: &'static str| {
+        let mut last = usize::MAX;
+        move |done: usize| {
+            let pct = done * 100 / total;
+            if tty && pct != last {
+                last = pct;
+                print!("\r  {what} {pct:>3}%");
+                let _ = std::io::stdout().flush();
+            } else if !tty && done == total {
+                print!("  {what} done");
+            }
+        }
+    };
+    let result = (|| -> Result<()> {
+        if !verify_only {
+            bl.erase(wch::CODE_SIZE)?;
+            bl.write(&image, &mut bar("writing  "))?;
+            println!();
+        }
+        bl.verify(&image, &mut bar("verifying"))?;
+        println!();
+        Ok(())
+    })();
+    bl.reset();
+    match (result, verify_only) {
+        (Ok(()), true) => println!("the board runs exactly this image; restarted it"),
+        (Ok(()), false) => println!("flashed and verified; restarted into the new firmware"),
+        (Err(e), true) => {
+            println!();
+            println!("the board's firmware differs from this image ({e:#}); restarted it unchanged");
+        }
+        (Err(e), false) => {
+            println!();
+            return Err(e.context(
+                "flashing failed. The bootloader is still on the chip: hold key 1 while plugging in and run this again",
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn parse_addr(s: &str) -> std::result::Result<u16, String> {
