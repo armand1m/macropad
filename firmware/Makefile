@@ -25,7 +25,7 @@ HEADERS    = $(wildcard $(SRC_DIR)/*.h)
 PYTHON     = ../.venv/bin/python3
 CH55XTOOL  = .venv/bin/ch55xtool
 
-.PHONY: all flash clean size test
+.PHONY: check all flash clean size test
 
 all: $(BUILD_DIR)/$(TARGET).bin size
 
@@ -59,5 +59,10 @@ clean:
 # Host test of the portable engine against the built-in default config
 test: $(BUILD_DIR)
 	cc -std=c99 -Wall -Wextra -O1 -I$(SRC_DIR) -o $(BUILD_DIR)/engine_test \
-	   test/engine_test.c $(SRC_DIR)/engine.c $(SRC_DIR)/default_blob.c
+	   test/engine_test.c test/demo_blob.c $(SRC_DIR)/engine.c $(SRC_DIR)/default_blob.c
 	$(BUILD_DIR)/engine_test
+
+# Checks on the built firmware: interrupt safety, startup and bootloader jump in the
+# s51 simulator, stack and size budgets. See test/check_firmware.py.
+check: $(BUILD_DIR)/$(TARGET).bin
+	python3 -I test/check_firmware.py $(BUILD_DIR)

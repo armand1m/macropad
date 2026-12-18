@@ -52,11 +52,12 @@ fn too_large_config_is_rejected() {
 
 #[test]
 fn checked_in_c_files_are_up_to_date() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../firmware/src");
-    let header = std::fs::read_to_string(dir.join("blob_format.h")).unwrap_or_default();
-    let blob = std::fs::read_to_string(dir.join("default_blob.c")).unwrap_or_default();
+    let fw = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../firmware");
+    let read = |p: &str| std::fs::read_to_string(fw.join(p)).unwrap_or_default();
     assert!(
-        header == c_header() && blob == c_default_blob(&builtin_default()).unwrap(),
+        read("src/blob_format.h") == c_header()
+            && read("src/default_blob.c") == c_default_blob(&builtin_default()).unwrap()
+            && read("test/demo_blob.c") == demo_c_fixture(),
         "firmware C files are stale: run `cargo run -p p4-blob --bin gen-header`"
     );
 }

@@ -404,8 +404,16 @@ static void key_press(uint8_t k) {
 static void key_release(uint8_t k) {
   XDATA key_t *key = &K[k];
   XDATA uint8_t *b = &cfg[key->bind];
+  XDATA task_t *t;
   switch(key->state) {
-    case KS_SIMPLE:  spawn(rd16p(b + 3), 0, k + 1); break;
+    case KS_SIMPLE:
+      // If the press program hasn't finished (a replayed combo key presses and releases
+      // in the same tick), run the release after it rather than beside it: otherwise
+      // both change the report in one tick and the host only ever sees the release.
+      t = &T[key->task];
+      if(key->task < NTASKS && t->pc && t->owner == k + 1 && !t->next) t->next = rd16p(b + 3);
+      else spawn(rd16p(b + 3), 0, k + 1);
+      break;
     case KS_TH_WAIT: spawn(rd16p(b + 1), rd16p(b + 3), k + 1); break;   // tap
     case KS_TH_HOLD:
       task_kill(key->task, k + 1);                    // e.g. cancel "hold 3 s -> bootloader"
@@ -474,9 +482,10 @@ static void keys_update(uint8_t keys) {
 
   for(k = 0, bit = 1; k < NKEYS; k++, bit <<= 1) {
     if(down & bit) {
-      if((combo_keys & bit) && !combo_mask && !pend_mask) {
-        pend_mask = bit;
-        pend_timer = cfg[HDR_COMBO_TERM] ? cfg[HDR_COMBO_TERM] : 1;
+      if((combo_keys & bit) && !combo_mask) {
+        // hold it back; keys landing in the same tick join the same window
+        if(!pend_mask) pend_timer = cfg[HDR_COMBO_TERM] ? cfg[HDR_COMBO_TERM] : 1;
+        pend_mask |= bit;
       }
       else key_press(k);
     }
