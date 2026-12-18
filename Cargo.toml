@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/p4-blob"]
+members = ["crates/p4-blob", "crates/p4-cli"]
 
 [workspace.package]
 edition = "2021"
