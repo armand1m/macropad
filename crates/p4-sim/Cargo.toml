@@ -1,0 +1,15 @@
+[package]
+name = "p4-sim"
+description = "Runs the Push-4's real C engine on the host, tick by tick"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+p4-blob = { path = "../p4-blob" }
+
+[dev-dependencies]
+p4-lang = { path = "../p4-lang" }
+
+[build-dependencies]
+cc = "1"

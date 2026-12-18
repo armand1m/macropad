@@ -1,6 +1,7 @@
 //! `push4`: talk to the Push-4 macropad running the engine firmware.
 
 mod device;
+mod sim;
 mod wch;
 
 use anyhow::{Context, Result};
@@ -40,6 +41,13 @@ enum Cmd {
     },
     /// Upload examples/demo.p4, which exercises every LED effect (RAM only)
     Demo,
+    /// Try a config on the real engine in the terminal, no macropad needed
+    Sim {
+        file: PathBuf,
+        /// Run steps instead and print a timeline, e.g. "tap 4; hold 1 300ms; tap 1+3"
+        #[arg(long)]
+        script: Option<String>,
+    },
     /// Persist the live config to flash (uses one of ~800 flash writes)
     Save,
     /// Read the live config back and check it
@@ -108,6 +116,13 @@ fn main() -> Result<()> {
             if h.uploading {
                 println!("  an upload is in progress");
             }
+        }
+        Cmd::Sim { file, script: None } => sim::interactive(&file, &load_config)?,
+        Cmd::Sim { file, script: Some(script) } => {
+            let blob = load_config(&file)?;
+            let names = std::fs::read_to_string(&file).map(|s| p4_lang::layer_names(&s)).unwrap_or_default();
+            let steps = sim::parse_script(&script)?;
+            print!("{}", sim::run_script(&blob, &names, &steps, std::io::stdout().is_terminal())?);
         }
         Cmd::Check { file } => {
             let blob = load_config(&file)?;

@@ -229,3 +229,19 @@ fn readme_examples_compile() {
         compile(b).unwrap_or_else(|d| panic!("README example doesn't compile:\n{}", render(&d, "README.md", b, false)));
     }
 }
+
+#[test]
+fn names_round_trip_for_display() {
+    assert_eq!(shortcut_name(0x09, 0x14), "ctrl+cmd+q");
+    assert_eq!(shortcut_name(0x0A, 0x21), "shift+cmd+4");
+    assert_eq!(shortcut_name(0x02, 0), "shift");
+    assert_eq!(shortcut_name(0, 0x68), "f13");
+    assert_eq!(shortcut_name(0, 0x28), "enter");
+    assert_eq!(media_name(0xCD), Some("play_pause"));
+    for name in names::key_names() {
+        if let Some(u) = names::key(&name) {
+            assert_eq!(names::key(&key_name(u).unwrap()), Some(u), "{name}");
+        }
+    }
+    assert_eq!(layer_names(DEFAULT_SOURCE), ["media", "volume", "edit", "system"]);
+}

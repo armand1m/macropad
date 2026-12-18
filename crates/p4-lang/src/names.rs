@@ -115,3 +115,33 @@ pub fn suggest<'a, I: IntoIterator<Item = &'a str>>(word: &str, candidates: I) -
         .min_by_key(|(d, _)| *d)
         .map(|(_, c)| c.to_string())
 }
+
+/// The name `.p4` uses for a HID keyboard usage (the first, if several).
+pub fn key_name(usage: u8) -> Option<String> {
+    match usage {
+        0x04..=0x1D => Some(((b'a' + usage - 0x04) as char).to_string()),
+        0x1E..=0x26 => Some(((b'1' + usage - 0x1E) as char).to_string()),
+        0x27 => Some("0".into()),
+        0x3A..=0x45 => Some(format!("f{}", usage - 0x3A + 1)),
+        0x68..=0x73 => Some(format!("f{}", usage - 0x68 + 13)),
+        _ => KEYS.iter().find(|(_, u)| *u == usage).map(|(k, _)| k.to_string()),
+    }
+}
+
+/// A modifier byte and key as `.p4` writes them, e.g. `ctrl+cmd+q`.
+pub fn shortcut_name(mods: u8, usage: u8) -> String {
+    const ORDER: [(u8, &str); 8] = [
+        (mods::CTRL, "ctrl"), (mods::ALT, "alt"), (mods::SHIFT, "shift"), (mods::GUI, "cmd"),
+        (mods::RCTRL, "rctrl"), (mods::RALT, "ralt"), (mods::RSHIFT, "rshift"), (mods::RGUI, "rcmd"),
+    ];
+    let mut parts: Vec<String> = ORDER.iter().filter(|(b, _)| mods & b != 0).map(|(_, n)| n.to_string()).collect();
+    if usage != 0 {
+        parts.push(key_name(usage).unwrap_or_else(|| format!("{usage:#04x}")));
+    }
+    parts.join("+")
+}
+
+/// The `.p4` name of a consumer usage, e.g. `play_pause`.
+pub fn media_name(usage: u16) -> Option<&'static str> {
+    MEDIA.iter().find(|(_, u)| *u == usage).map(|(k, _)| *k)
+}

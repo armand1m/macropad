@@ -18,6 +18,7 @@ mod lower;
 mod names;
 mod parser;
 
+pub use names::{key_name, media_name, shortcut_name};
 pub use p4_blob::Config;
 
 pub type Span = std::ops::Range<usize>;
@@ -92,6 +93,14 @@ pub fn render(diags: &[Diag], file_name: &str, src: &str, color: bool) -> String
         r.finish().write((file_name, Source::from(src)), &mut out).expect("write to a Vec");
     }
     String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Layer names in order, for display. Best effort: works on files with errors too.
+pub fn layer_names(src: &str) -> Vec<String> {
+    match lexer::lex(src) {
+        Ok(toks) => parser::parse(&toks, src.len()).0.layers.into_iter().map(|l| l.name.v).collect(),
+        Err(_) => Vec::new(),
+    }
 }
 
 /// `examples/default.p4`: the built-in config the firmware falls back to.

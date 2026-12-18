@@ -8,6 +8,7 @@ key does. `push4` compiles it and uploads it over USB in a second, with no refla
 
 ```sh
 push4 check  layout.p4          # find mistakes, with the exact line and a suggestion
+push4 sim    layout.p4          # try it in the terminal on the real engine, no macropad needed
 push4 upload layout.p4          # try it live (RAM only: unplugging undoes it)
 push4 upload layout.p4 --save   # keep it (writes flash; see "Flash wear")
 ```
@@ -105,6 +106,33 @@ A config holds up to 16 layers and 8 combos in 508 bytes. Identical actions are 
 once, so the four-layer default takes 275. The compiler checks every limit and reports
 the line that broke it.
 
+## Simulator
+
+`push4 sim layout.p4` runs your config on the firmware's own engine code (`engine.c`,
+compiled for your computer), so what you see is what the chip does: the LEDs animate in
+the terminal and a log shows what the computer would receive. Press 1-4 for the keys.
+Terminals that report key releases (kitty, WezTerm, Ghostty) let you hold keys for
+real. Elsewhere 1-4 tap and shift+1-4 toggle a hold. `r` reloads the file after an edit.
+
+`--script` prints a timeline instead, handy for checking timing:
+
+```
+$ push4 sim examples/demo.p4 --script "tap 4; hold 1 400ms; tap 1+3"
+   start  layer 0 (media)   ...
+    20ms  tap k4
+          layer → 1 (typing)  (+55ms)
+   170ms  hold k1 400ms
+          key shift  (+300ms)
+          keys up  (+405ms)
+   670ms  tap k1+k3
+          media mute  (+10ms)
+          media up  (+55ms)
+```
+
+Steps are `tap K`, `hold K 300ms`, `press K`, `release K` and `wait 1s`, where `K` is
+1-4 or a chord like `1+3`. Here `key shift` comes at +300 ms rather than at the 250 ms
+tapping term: key 1 is part of a combo, so the engine first waits the 50 ms combo window.
+
 ## Flash wear
 
 The CH552's program flash is rated for only about **200 writes**. So:
@@ -121,7 +149,8 @@ The CH552's program flash is rated for only about **200 writes**. So:
 |---|---|
 | `crates/p4-lang` | the `.p4` language: lexer, parser, checker, compiler, error rendering |
 | `crates/p4-blob` | the binary config format, shared with the firmware: it generates `firmware/src/blob_format.h` |
-| `crates/p4-cli` | `push4`: check, build, upload, save, read, info, and more |
+| `crates/p4-sim` | the firmware's `engine.c` compiled for the host, with its hardware hooks in Rust |
+| `crates/p4-cli` | `push4`: check, sim, build, upload, save, flash-firmware, and more |
 | `firmware/` | the C engine running on the chip (SDCC): keys, tap-hold, combos, macros, LEDs, USB |
 | `examples/` | `default.p4` (compiled into the firmware as its fallback) and `demo.p4` |
 
