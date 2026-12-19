@@ -3,7 +3,8 @@
 use std::collections::HashMap;
 
 use p4_blob::{
-    idle, layer_op, press, Binding, Combo, Config, Effect, Layer, Op, Rgb, MAX_COMBOS, MAX_LAYERS, NUM_KEYS, TICK_MS,
+    idle, layer_op, midi, press, Binding, Combo, Config, Effect, Layer, Op, Rgb, MAX_COMBOS, MAX_LAYERS, NUM_KEYS,
+    TICK_MS,
 };
 
 use crate::lexer::Unit;
@@ -464,6 +465,15 @@ impl<'a> Ctx<'a> {
                             Action::Layer(LayerAction::While, _) => {
                                 self.err(&r.span, "`layer while` can't repeat", "remove this repeat");
                             }
+                            // Same for a held note: each repeat plays it again.
+                            Action::Midi(_) => {
+                                if let [Op::Midi { status, data1, .. }] = press[..] {
+                                    if status & 0xF0 == midi::NOTE_ON {
+                                        press.push(Op::Midi { status: status ^ 0x10, data1, data2: 0 });
+                                        release = vec![];
+                                    }
+                                }
+                            }
                             _ => {}
                         }
                         ticks
@@ -494,6 +504,10 @@ impl<'a> Ctx<'a> {
             Action::Layer(LayerAction::While, Some(t)) => {
                 let l = self.layer_ref(t)?;
                 (vec![Op::Layer { op: layer_op::PUSH, layer: l }], vec![Op::Layer { op: layer_op::POP, layer: l }])
+            }
+            Action::Midi(m @ MidiAction { kind: MidiKind::Note(_), .. }) => {
+                let (on, off) = self.midi_note(m)?;
+                (vec![on], vec![off])
             }
             Action::Block(items) => (self.program(items)?, vec![]),
             _ => {
@@ -588,9 +602,91 @@ impl<'a> Ctx<'a> {
                 ops.push(Op::Layer { op, layer });
             }
             Action::Bootloader => ops.push(Op::Bootloader),
+            Action::Midi(m) => match &m.kind {
+                // in a macro a note is a tap: on, then off on the next tick
+                MidiKind::Note(_) => {
+                    let (on, off) = self.midi_note(m)?;
+                    ops.extend([on, off]);
+                }
+                MidiKind::Cc(n, v) => {
+                    let ch = self.midi_channel(m)?;
+                    self.no_velocity(m)?;
+                    let (n, v) = (self.midi_byte(n, "a controller number")?, self.midi_byte(v, "a controller value")?);
+                    ops.push(Op::Midi { status: midi::CONTROL_CHANGE | ch, data1: n, data2: v });
+                }
+                MidiKind::Program(p) => {
+                    let ch = self.midi_channel(m)?;
+                    self.no_velocity(m)?;
+                    let p = self.midi_byte(p, "a program number")?;
+                    ops.push(Op::Midi { status: midi::PROGRAM_CHANGE | ch, data1: p, data2: 0 });
+                }
+            },
             Action::Block(items) => ops.extend(self.program(items)?),
         }
         Some(())
+    }
+
+    /// Note on and note off for `midi note ...`.
+    fn midi_note(&mut self, m: &MidiAction) -> Option<(Op, Op)> {
+        let MidiKind::Note(note) = &m.kind else { unreachable!() };
+        let ch = self.midi_channel(m);
+        let n = match &note.v {
+            NoteRef::Number(n) => self.midi_byte(&Spanned { v: *n, span: note.span.clone() }, "a note number"),
+            NoteRef::Name(name) => match names::midi_note(name) {
+                Some(n) => Some(n),
+                None => {
+                    self.diags.push(
+                        Diag::new(note.span.clone(), format!("unknown note `{name}`"), "not a note name")
+                            .help("notes are a letter, `s` for sharp or `b` for flat, and an octave: `c4` (middle C, 60), `fs3`, `bb2`; or a number 0-127"),
+                    );
+                    None
+                }
+            },
+        };
+        let vel = match &m.velocity {
+            None => Some(100),
+            Some(v) if (1..=127).contains(&v.v) => Some(v.v as u8),
+            Some(v) => {
+                self.err(&v.span, "a velocity is 1 to 127", "out of range");
+                None
+            }
+        };
+        let (ch, n, vel) = (ch?, n?, vel?);
+        Some((
+            Op::Midi { status: midi::NOTE_ON | ch, data1: n, data2: vel },
+            Op::Midi { status: midi::NOTE_OFF | ch, data1: n, data2: 0 },
+        ))
+    }
+
+    /// The channel, 1-16 in the source (default 1), as the 0-15 of the status byte.
+    fn midi_channel(&mut self, m: &MidiAction) -> Option<u8> {
+        match &m.channel {
+            None => Some(0),
+            Some(c) if (1..=16).contains(&c.v) => Some(c.v as u8 - 1),
+            Some(c) => {
+                self.err(&c.span, "a MIDI channel is 1 to 16", "out of range");
+                None
+            }
+        }
+    }
+
+    fn no_velocity(&mut self, m: &MidiAction) -> Option<()> {
+        match &m.velocity {
+            None => Some(()),
+            Some(v) => {
+                self.err(&v.span, "only notes have a velocity", "remove this");
+                None
+            }
+        }
+    }
+
+    fn midi_byte(&mut self, n: &Spanned<i64>, what: &str) -> Option<u8> {
+        if (0..=127).contains(&n.v) {
+            Some(n.v as u8)
+        } else {
+            self.err(&n.span, format!("{what} is 0 to 127"), "out of range");
+            None
+        }
     }
 
     fn shortcut(&mut self, parts: &[Spanned<String>]) -> Option<(u8, u8)> {

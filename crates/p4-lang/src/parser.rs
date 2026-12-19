@@ -81,7 +81,31 @@ pub enum Action {
     Wait(Spanned<(i64, Unit)>),
     Layer(LayerAction, Option<Spanned<String>>),
     Bootloader,
+    Midi(MidiAction),
     Block(Vec<Spanned<Action>>),
+}
+
+/// `midi note c4 velocity 90 channel 2`, `midi cc 64 127`, `midi program 5`
+#[derive(Debug)]
+pub struct MidiAction {
+    pub kind: MidiKind,
+    pub velocity: Option<Spanned<i64>>,
+    pub channel: Option<Spanned<i64>>,
+}
+
+#[derive(Debug)]
+pub enum MidiKind {
+    /// A note number, or a name like `c4` (resolved in `lower`)
+    Note(Spanned<NoteRef>),
+    /// controller number, value
+    Cc(Spanned<i64>, Spanned<i64>),
+    Program(Spanned<i64>),
+}
+
+#[derive(Debug)]
+pub enum NoteRef {
+    Number(i64),
+    Name(String),
 }
 
 #[derive(Debug)]
@@ -585,6 +609,10 @@ impl<'a> Parser<'a> {
                 self.bump();
                 Ok(Action::Bootloader)
             }
+            "midi" => {
+                self.bump();
+                self.midi()
+            }
             "keydown" => {
                 self.bump();
                 Ok(Action::KeyDown(self.shortcut()?))
@@ -594,6 +622,49 @@ impl<'a> Parser<'a> {
                 Ok(Action::KeyUp(self.shortcut()?))
             }
             _ => Ok(Action::Shortcut(self.shortcut()?)),
+        }
+    }
+
+    fn midi(&mut self) -> P<Action> {
+        let what = self.ident("`note`, `cc` or `program`")?;
+        let kind = match what.v.as_str() {
+            "note" => {
+                let s = self.span();
+                match self.peek() {
+                    Some(Tok::Num(..)) => {
+                        let n = self.plain_int("a note number 0-127 or a name like `c4`")?;
+                        MidiKind::Note(Spanned { v: NoteRef::Number(n.v), span: n.span })
+                    }
+                    _ => {
+                        let n = self.arg_ident("a note name like `c4`, `fs3` or `bb2`, or a number 0-127")?;
+                        MidiKind::Note(Spanned { v: NoteRef::Name(n.v), span: s.start..n.span.end })
+                    }
+                }
+            }
+            "cc" => {
+                let n = self.plain_int("a controller number 0-127")?;
+                MidiKind::Cc(n, self.plain_int("a controller value 0-127")?)
+            }
+            "program" => MidiKind::Program(self.plain_int("a program number 0-127")?),
+            w => {
+                return Err(Diag::new(
+                    what.span,
+                    format!("unknown MIDI message `{w}`"),
+                    "expected `note`, `cc` or `program`",
+                ))
+            }
+        };
+        let mut m = MidiAction { kind, velocity: None, channel: None };
+        loop {
+            if self.at_word("velocity") {
+                self.bump();
+                m.velocity = Some(self.plain_int("a velocity 1-127")?);
+            } else if self.at_word("channel") {
+                self.bump();
+                m.channel = Some(self.plain_int("a MIDI channel 1-16")?);
+            } else {
+                return Ok(Action::Midi(m));
+            }
         }
     }
 

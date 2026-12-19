@@ -211,6 +211,26 @@ pub fn action(word: &str) -> Option<Doc> {
         "keyup" => Doc::new("keyup", "keyup SHORTCUT", "action", "Release a key or shortcut pressed with `keydown`.")
             .detail("Use the same shortcut as the matching `keydown`.")
             .example("macro { keydown shift  type \"abc\"  keyup shift }"),
+        "midi" => Doc::new("midi", "midi note|cc|program ... [velocity N] [channel N]", "action", "Send a MIDI message to the computer over USB-MIDI.")
+            .detail("`midi note NOTE` plays a note while the key is held, `midi cc NUMBER VALUE` sends a control change and `midi program NUMBER` a program change.")
+            .detail("The Push-4 shows up as a MIDI input named Push-4 in any music app. Needs firmware 0.3 or later.")
+            .detail("`channel 1`-`16` picks the channel (default 1); notes take `velocity 1`-`127` (default 100).")
+            .example("layer synth {\n  k1 midi note c4\n  k2 midi note e4 velocity 80\n  k3 midi cc 64 127\n  k4 midi program 5 channel 2\n}"),
+        _ => return None,
+    })
+}
+
+/// The words after `midi`: message kinds and their options.
+pub fn midi_word(word: &str) -> Option<Doc> {
+    Some(match word {
+        "note" => Doc::new("note", "midi note NOTE [velocity N] [channel N]", "MIDI message", "Play a note: note on when the key goes down, note off when it comes up.")
+            .detail("NOTE is a number 0-127 or a name: a letter, `s` for sharp or `b` for flat, and an octave, with `c4` = 60 (middle C). For example `c4`, `fs3`, `bb2`.")
+            .detail("Inside a macro, or with `repeat`, the note is tapped: on, then off on the next tick.")
+            .example("k1 midi note c4 velocity 90"),
+        "cc" => doc("cc", "midi cc NUMBER VALUE [channel N]", "MIDI message", "Send a control change, once, when the key goes down.", "NUMBER and VALUE are 0-127. For example `midi cc 64 127` presses the sustain pedal and `midi cc 64 0` lifts it.", "k3 tap midi cc 64 127 | hold midi cc 64 0"),
+        "program" => doc("program", "midi program NUMBER [channel N]", "MIDI message", "Send a program change (switch the sound or preset), once, when the key goes down.", "NUMBER is 0-127, as sent; apps that count presets from 1 show it as NUMBER + 1.", "k4 midi program 5"),
+        "velocity" => doc("velocity", "velocity N", "MIDI option", "How hard a `midi note` is played: 1-127.", "Defaults to 100. Only notes have a velocity.", "k1 midi note c4 velocity 64"),
+        "channel" => doc("channel", "channel N", "MIDI option", "The MIDI channel a message goes to: 1-16.", "Defaults to channel 1.", "k2 midi note d4 channel 10"),
         _ => return None,
     })
 }
@@ -528,6 +548,7 @@ pub fn any_doc(word: &str) -> Option<Doc> {
         .or_else(|| trigger(word))
         .or_else(|| binding_keyword(word))
         .or_else(|| action(word))
+        .or_else(|| midi_word(word))
         .or_else(|| layer_op(word))
         .or_else(|| idle_effect(word))
         .or_else(|| press_effect(word))

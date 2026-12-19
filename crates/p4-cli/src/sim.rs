@@ -109,7 +109,7 @@ impl Log {
                 }
             }
             Report::Midi { status, data1, data2 } => {
-                self.line(e.ms, format!("midi {status:#04x} {data1} {data2}"))
+                self.line(e.ms, format!("midi {}", p4_lang::midi_text(*status, *data1, *data2)))
             }
             Report::Bootloader => self.line(e.ms, "reboots into the bootloader".into()),
         }

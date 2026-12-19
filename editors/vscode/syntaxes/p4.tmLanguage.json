@@ -124,7 +124,7 @@
       "patterns": [
         {
           "name": "keyword.other.action.p4",
-          "match": "\\b(?:media|mouse|type|wait|keydown|keyup|bootloader|click|move|scroll|down|up|next|prev|previous|to|toggle|while)\\b"
+          "match": "\\b(?:media|mouse|midi|note|cc|program|velocity|channel|type|wait|keydown|keyup|bootloader|click|move|scroll|down|up|next|prev|previous|to|toggle|while)\\b"
         }
       ]
     },

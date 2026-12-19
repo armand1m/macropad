@@ -269,6 +269,36 @@ mod tests {
     }
 
     #[test]
+    fn midi_messages_reach_the_host_one_per_tick() {
+        let mut s = sim("layer a { k1 midi note c4 velocity 90  k2 { midi note e4  midi cc 1 64 channel 3 } }");
+        let midi = |ev: &[Event]| -> Vec<(u64, [u8; 3])> {
+            ev.iter()
+                .filter_map(|e| match e.report {
+                    Report::Midi { status, data1, data2 } => Some((e.ms, [status, data1, data2])),
+                    _ => None,
+                })
+                .collect()
+        };
+        s.set_keys(1);
+        let on = midi(&s.run(100));
+        s.set_keys(0);
+        let off = midi(&s.run(20));
+        assert_eq!(on.iter().map(|m| m.1).collect::<Vec<_>>(), [[0x90, 60, 90]], "held, no repeat");
+        assert_eq!(off.iter().map(|m| m.1).collect::<Vec<_>>(), [[0x80, 60, 0]]);
+
+        let ev = midi(&tap(&mut s, 0b0010));
+        assert_eq!(ev.iter().map(|m| m.1).collect::<Vec<_>>(), [[0x90, 64, 100], [0x80, 64, 0], [0xB2, 1, 64]]);
+        assert!(ev.windows(2).all(|w| w[1].0 - w[0].0 == 5), "one message per tick: {ev:?}");
+
+        // pressed and released within one tick: the note still goes on, then off
+        s.set_keys(1);
+        let mut ev = s.run(5);
+        s.set_keys(0);
+        ev.extend(s.run(20));
+        assert_eq!(midi(&ev).iter().map(|m| m.1).collect::<Vec<_>>(), [[0x90, 60, 90], [0x80, 60, 0]]);
+    }
+
+    #[test]
     fn macros_type_text_over_time() {
         let mut s = sim("layer a { k1 { type \"hi\"  wait 100ms  cmd+v } }");
         s.set_keys(1);

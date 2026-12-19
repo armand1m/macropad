@@ -193,3 +193,51 @@ pub fn shortcut_name(mods: u8, usage: u8) -> String {
 pub fn media_name(usage: u16) -> Option<&'static str> {
     MEDIA.iter().find(|(_, u)| *u == usage).map(|(k, _)| *k)
 }
+
+/// A MIDI note name: a letter `c`-`b`, then `s` for sharp or `b` for flat, then the
+/// octave, with `c4` = 60 (middle C): `c4`, `fs3`, `bb2`, `g9`. `#` can't be used, it
+/// starts a colour or a comment.
+pub fn midi_note(name: &str) -> Option<u8> {
+    let b = name.as_bytes();
+    let pitch = match b.first()? {
+        b'c' => 0,
+        b'd' => 2,
+        b'e' => 4,
+        b'f' => 5,
+        b'g' => 7,
+        b'a' => 9,
+        b'b' => 11,
+        _ => return None,
+    };
+    let (shift, rest) = match b.get(1) {
+        Some(b's') => (1, &name[2..]),
+        Some(b'b') => (-1, &name[2..]),
+        _ => (0, &name[1..]),
+    };
+    if rest.is_empty() || rest.len() > 1 || !rest.bytes().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let n = (rest.parse::<i32>().ok()? + 1) * 12 + pitch + shift;
+    u8::try_from(n).ok().filter(|&n| n <= 127)
+}
+
+/// MIDI note number to a name `midi_note` reads back: sharps, not flats.
+pub fn midi_note_name(n: u8) -> String {
+    const NAMES: [&str; 12] = ["c", "cs", "d", "ds", "e", "f", "fs", "g", "gs", "a", "as", "b"];
+    match (n / 12).checked_sub(1) {
+        Some(octave) => format!("{}{octave}", NAMES[n as usize % 12]),
+        None => n.to_string(), // octave -1 has no name to write
+    }
+}
+
+/// A MIDI channel message in `.p4` words, for the simulator: `note c4 on 100 ch 1`.
+pub fn midi_text(status: u8, data1: u8, data2: u8) -> String {
+    let ch = (status & 0x0F) + 1;
+    match status & 0xF0 {
+        0x90 if data2 > 0 => format!("note {} on, velocity {data2}, channel {ch}", midi_note_name(data1)),
+        0x80 | 0x90 => format!("note {} off, channel {ch}", midi_note_name(data1)),
+        0xB0 => format!("cc {data1} = {data2}, channel {ch}"),
+        0xC0 => format!("program {data1}, channel {ch}"),
+        _ => format!("{status:#04x} {data1} {data2}"),
+    }
+}

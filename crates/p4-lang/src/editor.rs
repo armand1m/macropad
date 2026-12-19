@@ -250,6 +250,7 @@ enum Expect {
     MediaKey,
     MouseVerb,
     MouseButton,
+    MidiKind,
     TypeText,
     WaitDuration,
     LayerOp,
@@ -717,6 +718,7 @@ fn parse_action(tokens: &[(Tok, Span)], i: &mut usize) -> Result<(), Expect> {
             Ok(())
         }
         "mouse" => parse_mouse(tokens, i),
+        "midi" => parse_midi(tokens, i),
         "type" => {
             *i += 1;
             if *i >= tokens.len() {
@@ -810,6 +812,31 @@ fn parse_shortcut(tokens: &[(Tok, Span)], i: &mut usize) -> Result<(), Expect> {
         }
         return Ok(());
     }
+}
+
+/// `midi note N`, `midi cc N V`, `midi program N`, then any `velocity N` / `channel N`.
+fn parse_midi(tokens: &[(Tok, Span)], i: &mut usize) -> Result<(), Expect> {
+    *i += 1;
+    let args = match tokens.get(*i).and_then(|t| ident(&t.0)) {
+        Some("note") | Some("program") => 1,
+        Some("cc") => 2,
+        _ => return Err(Expect::MidiKind),
+    };
+    *i += 1;
+    for _ in 0..args {
+        if *i >= tokens.len() || !matches!(tokens[*i].0, Tok::Num(..) | Tok::Ident(_)) {
+            return Err(Expect::None);
+        }
+        *i += 1;
+    }
+    while *i < tokens.len() && matches!(ident(&tokens[*i].0), Some("velocity" | "channel")) {
+        *i += 1;
+        if *i >= tokens.len() || !matches!(tokens[*i].0, Tok::Num(..)) {
+            return Err(Expect::None);
+        }
+        *i += 1;
+    }
+    Ok(())
 }
 
 fn parse_mouse(tokens: &[(Tok, Span)], i: &mut usize) -> Result<(), Expect> {
@@ -964,6 +991,7 @@ fn action_items() -> Vec<CompletionItem> {
     let named = [
         ("media", "media ", false, CompletionKind::Action),
         ("mouse", "mouse ", false, CompletionKind::Mouse),
+        ("midi", "midi ", false, CompletionKind::Action),
         ("type", "type \"${1:hello}\"", true, CompletionKind::Action),
         ("wait", "wait ${1:300ms}", true, CompletionKind::Action),
         ("layer", "layer ", false, CompletionKind::Action),
@@ -1282,6 +1310,12 @@ fn items_for(expect: &Expect, info: &FileInfo) -> Vec<CompletionItem> {
             docs::mouse_verb(word).map(|doc| from_doc(word, insert, true, CompletionKind::Mouse, doc))
         })
         .collect(),
+        Expect::MidiKind => [("note", "note ${1:c4}"), ("cc", "cc ${1:64} ${2:127}"), ("program", "program ${1:0}")]
+            .into_iter()
+            .filter_map(|(word, insert)| {
+                docs::midi_word(word).map(|doc| from_doc(word, insert, true, CompletionKind::Action, doc))
+            })
+            .collect(),
         Expect::MouseButton => ["left", "right", "middle"]
             .into_iter()
             .filter_map(|word| {
@@ -1411,10 +1445,11 @@ fn doc_for_expect(expect: &Expect, word: &str, info: &FileInfo) -> Option<docs::
             .or_else(|| docs::binding_keyword("macro").filter(|_| word == "macro"))
             .or_else(|| shortcut_word_doc(word)),
         Expect::NeedHold | Expect::HoldKeyword => docs::binding_keyword("hold"),
-        Expect::AfterBinding => docs::binding_keyword("repeat"),
+        Expect::AfterBinding => docs::midi_word(word).or_else(|| docs::binding_keyword("repeat")),
         Expect::MediaKey => docs::media(word),
         Expect::MouseVerb => docs::mouse_verb(word),
         Expect::MouseButton => docs::mouse_button(word),
+        Expect::MidiKind => docs::midi_word(word),
         Expect::TypeText => None,
         Expect::WaitDuration => docs::action("wait"),
         Expect::LayerOp => docs::layer_op(word),
@@ -1764,6 +1799,23 @@ mod tests {
         let palette = "palette { ocean #0050ff }\nlayer media color ocean { k1 none }";
         let pos = palette.find("color ocean").unwrap() + "color ".len();
         assert!(hover(palette, pos + 1).unwrap().markdown.contains("#0050ff"));
+    }
+
+    #[test]
+    fn midi_completes_its_messages_and_explains_its_options() {
+        let labels = labels_at("layer a {\n  k1 midi \n}", "k1 midi ");
+        assert_eq!(labels, ["note", "cc", "program"]);
+        assert!(labels_at("layer a {\n  k1 m\n}", "k1 m").contains(&"midi".to_string()));
+        let after = labels_at("layer a {\n  k1 midi note c4 velocity 90 \n}", "velocity 90 ");
+        assert!(after.contains(&"repeat".to_string()), "the action is complete: {after:?}");
+        let src = "layer a {\n  k1 midi note c4 velocity 90 channel 2\n  k2 { midi cc 64 127  wait 5ms }\n}";
+        let at = |needle: &str| hover(src, src.find(needle).unwrap() + 1).unwrap().markdown;
+        assert!(at("midi note").contains("USB-MIDI"));
+        assert!(at("note c4").contains("note on when the key goes down"));
+        assert!(at("velocity").contains("1-127"));
+        assert!(at("channel").contains("1-16"));
+        assert!(at("cc 64").contains("control change"));
+        assert!(at("wait").contains("Pause"), "the macro goes on after a midi action");
     }
 
     #[test]
