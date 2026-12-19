@@ -34,6 +34,8 @@ if os.path.isdir(deps):
     for f in os.listdir(deps):
         if f.endswith(".ll"):
             os.remove(f"{deps}/{f}")
+# Cargo skips a crate it considers fresh and wouldn't re-emit the .ll removed above.
+os.utime(f"{D}/p4rs/src/lib.rs")
 sh(
     "cargo",
     "rustc",
