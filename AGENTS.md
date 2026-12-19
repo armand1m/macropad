@@ -59,9 +59,9 @@ which inspects the compiled 8051 build and runs it in SDCC's `s51` simulator.
 
 | | used | limit |
 |---|---|---|
-| program flash | 11,817 B | 12,288 B (code must end below the config slots at 0x3000) |
-| external RAM (xdata) | 762 B | 768 B (0x0100-0x03FF; USB buffers are below 0x0100) |
-| internal RAM | full | stack has 147 B; `check_firmware.py` requires at least 128 |
+| program flash | 10,778 B | 12,288 B (code must end below the config slots at 0x3000) |
+| external RAM (xdata) | 750 B | 768 B (0x0100-0x03FF; USB buffers are below 0x0100) |
+| internal RAM | full | stack has 141 B; `check_firmware.py` requires at least 128 |
 | config blob | 275 B (default) | 508 B, 16 layers, 8 combos |
 
 The 508-byte `cfg` buffer in xRAM is deliberate: live uploads run from RAM. Don't "save
@@ -121,6 +121,23 @@ reproduce in `s51` before flashing a fix.
   [SDCC #4365](https://sourceforge.net/p/sdcc/bugs/4365/).
 - On the 8051, Rust-style `int` habits cost: prefer `uint8_t` loop counters and 8-bit maths.
   16-bit and especially 32-bit arithmetic is slow and large under SDCC.
+
+## Writing small code for SDCC (what shrank the firmware by 1 KB)
+
+SDCC's mcs51 port ignores `--opt-code-size`, and it keeps every function, called or not.
+Size comes from the shape of the C:
+
+- Reaching struct fields through an xRAM pointer is expensive at every access. Copy hot
+  state into a `DATA` (internal RAM) variable or locals, work there, store once
+  (`task_run` and `cur`). Internal RAM is scarce: watch the stack check.
+- Read a 16-bit xRAM value once into a local rather than repeating the expression.
+- `%` or `/` on a value promoted to `int` links SDCC's library routines (over 100 B).
+  Use `&` for powers of two, and keep operands `uint8_t`.
+- Generic pointers (no `__xdata`/`__code`) call `__gptrget`; merging two loops through
+  one can cost more than it saves.
+- Measure, don't guess: per-function and per-line sizes come from `build/*.lst`.
+- When reworking `engine.c` for size, run the old and new engine on the host over a long
+  key script and diff every report and LED frame; behaviour must not change.
 
 ## Decisions already made (don't relitigate)
 
