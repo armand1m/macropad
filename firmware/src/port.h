@@ -4,9 +4,9 @@
 #include <stdint.h>
 
 #ifdef __SDCC
-  #define XDATA __xdata
-  #define CODE  __code
+#define XDATA __xdata
+#define CODE  __code
 #else
-  #define XDATA
-  #define CODE
+#define XDATA
+#define CODE
 #endif

@@ -57,7 +57,8 @@ pub fn request(cmd: u8, payload: &[u8]) -> Vec<u8> {
 pub fn derive_key(chip_id: u8, uid_sum: u8, base: &[u8]) -> [u8; 8] {
     let n = base.len();
     let at = |i: usize| uid_sum ^ base[i];
-    let mut k = [at(4 * (n / 7)), at(n / 5), at(n / 7), at(6 * (n / 7)), at(3 * (n / 7)), at(3 * (n / 5)), at(5 * (n / 7)), 0];
+    let mut k =
+        [at(4 * (n / 7)), at(n / 5), at(n / 7), at(6 * (n / 7)), at(3 * (n / 7)), at(3 * (n / 5)), at(5 * (n / 7)), 0];
     k[7] = chip_id.wrapping_add(k[0]);
     k
 }
@@ -166,7 +167,10 @@ impl<T: Transport> Bootloader<T> {
         // early on the obvious ones: the verify pass after a write is the real check.
         let (_, p) = self.call(cmd::SET_KEY, &base)?;
         let sum = key.iter().fold(0u8, |a, b| a.wrapping_add(*b));
-        ensure!(p.first() == Some(&sum), "the bootloader derived a different transfer key (its checksum {p:02x?}, ours {sum:02x})");
+        ensure!(
+            p.first() == Some(&sum),
+            "the bootloader derived a different transfer key (its checksum {p:02x?}, ours {sum:02x})"
+        );
         Ok(key)
     }
 
@@ -265,13 +269,19 @@ impl Usb {
         let deadline = std::time::Instant::now() + wait;
         let mut last_err = None;
         loop {
-            let found = nusb::list_devices().wait()?.find(|d| d.product_id() == PID && matches!(d.vendor_id(), VID | 0));
+            let found =
+                nusb::list_devices().wait()?.find(|d| d.product_id() == PID && matches!(d.vendor_id(), VID | 0));
             if let Some(info) = found {
                 match Self::open(&info) {
                     Ok(u) => return Ok(u),
                     Err(e) => {
                         if std::env::var_os("P4_DEBUG").is_some() {
-                            eprintln!("[{:?}] {:04x}:{:04x} open failed: {e:#}", std::time::Instant::now(), info.vendor_id(), info.product_id());
+                            eprintln!(
+                                "[{:?}] {:04x}:{:04x} open failed: {e:#}",
+                                std::time::Instant::now(),
+                                info.vendor_id(),
+                                info.product_id()
+                            );
                         }
                         last_err = Some(e)
                     }
@@ -308,8 +318,15 @@ impl Usb {
 impl Transport for Usb {
     fn exchange(&mut self, request: &[u8]) -> Result<Vec<u8>> {
         let timeout = Duration::from_secs(5);
-        self.out.transfer_blocking(request.to_vec().into(), timeout).into_result().context("sending to the bootloader")?;
-        let buf = self.inp.transfer_blocking(nusb::transfer::Buffer::new(PACKET), timeout).into_result().context("reading the bootloader's reply")?;
+        self.out
+            .transfer_blocking(request.to_vec().into(), timeout)
+            .into_result()
+            .context("sending to the bootloader")?;
+        let buf = self
+            .inp
+            .transfer_blocking(nusb::transfer::Buffer::new(PACKET), timeout)
+            .into_result()
+            .context("reading the bootloader's reply")?;
         Ok(buf.into_vec())
     }
 }
@@ -332,7 +349,12 @@ mod tests {
 
     impl Fake {
         fn new() -> Self {
-            Fake { flash: vec![0xFF; FLASH_SIZE], key: None, uid: [0x5A, 0x11, 0x02, 0xC3, 0xAA, 0xAA, 0xAA, 0xAA], log: vec![] }
+            Fake {
+                flash: vec![0xFF; FLASH_SIZE],
+                key: None,
+                uid: [0x5A, 0x11, 0x02, 0xC3, 0xAA, 0xAA, 0xAA, 0xAA],
+                log: vec![],
+            }
         }
     }
 

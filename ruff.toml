@@ -1,0 +1,9 @@
+# Python here is test and tooling scripts (no package). Pinned so results don't
+# depend on a user-level ruff config.
+line-length = 100
+target-version = "py39"
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+# Long lines are left to `ruff format`; it won't split f-strings, and that's fine.
+ignore = ["E501"]

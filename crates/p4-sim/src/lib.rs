@@ -23,10 +23,18 @@ mod ffi {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Report {
     /// Keyboard report: modifier bits and up to six held keys (all zero = released).
-    Keyboard { mods: u8, keys: [u8; 6] },
+    Keyboard {
+        mods: u8,
+        keys: [u8; 6],
+    },
     /// Consumer (media) usage held, 0 = released.
     Consumer(u16),
-    Mouse { buttons: u8, dx: i8, dy: i8, wheel: i8 },
+    Mouse {
+        buttons: u8,
+        dx: i8,
+        dy: i8,
+        wheel: i8,
+    },
     /// The engine asked to reboot into the USB bootloader.
     Bootloader,
 }
@@ -210,7 +218,8 @@ mod tests {
         let mut s = sim("layer a { k1 { type \"hi\"  wait 100ms  cmd+v } }");
         s.set_keys(1);
         let ev = s.run(400);
-        let kb: Vec<&Event> = ev.iter().filter(|e| matches!(e.report, Report::Keyboard { keys, .. } if keys[0] != 0)).collect();
+        let kb: Vec<&Event> =
+            ev.iter().filter(|e| matches!(e.report, Report::Keyboard { keys, .. } if keys[0] != 0)).collect();
         assert_eq!(kb.len(), 3, "{ev:#?}");
         assert!(kb[2].ms - kb[1].ms >= 100, "the wait happened");
     }

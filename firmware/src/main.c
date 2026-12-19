@@ -26,6 +26,8 @@ void proto_load_boot_config(void);
 // SDCC's startup clears internal RAM but not xRAM, and after a jump from the bootloader
 // xRAM holds its leftovers. Zero all 1 KB before C initialisation runs, so every
 // uninitialised __xdata variable really starts at 0 (as it does in the host tests).
+// SDCC inline assembly: clang-format can't parse it.
+// clang-format off
 unsigned char __sdcc_external_startup(void) __naked {
   __asm
     mov  dptr, #0x0000
@@ -39,6 +41,7 @@ unsigned char __sdcc_external_startup(void) __naked {
     ret
   __endasm;
 }
+// clang-format on
 
 void USB_interrupt(void);
 void USB_ISR(void) __interrupt(INT_NO_USB) {
@@ -53,7 +56,7 @@ void hal_send_keyboard(uint8_t mods, __xdata uint8_t *keys6) {
   report[0] = REPORT_ID_KEYBOARD;
   report[1] = mods;
   report[2] = 0;
-  for(i = 0; i < 5; i++) report[3 + i] = keys6[i];   // report has 5 key slots
+  for(i = 0; i < 5; i++) report[3 + i] = keys6[i];  // report has 5 key slots
   HID_sendReport(report, 8);
 }
 
@@ -86,10 +89,10 @@ static void leds_fill(uint8_t r, uint8_t g, uint8_t b) {
 }
 
 void hal_bootloader(void) {
-  leds_fill(60, 15, 0);                       // orange
+  leds_fill(60, 15, 0);  // orange
   // Detach from the bus long enough for the host to see an unplug; otherwise the
   // bootloader re-attaches within a millisecond and macOS never re-enumerates.
-  USB_CTRL  = 0;
+  USB_CTRL = 0;
   UDEV_CTRL = 0;
   DLY_ms(100);
   BOOT_now();
@@ -99,7 +102,7 @@ void hal_bootloader(void) {
 // the response first.
 static __xdata uint8_t boot_countdown;
 void main_request_bootloader(void) {
-  boot_countdown = 20;                        // 100 ms
+  boot_countdown = 20;  // 100 ms
 }
 
 // ---- keys ----------------------------------------------------------------------------
@@ -126,7 +129,7 @@ void main(void) {
   NEO_init();
   DLY_ms(2);
 
-  if(!PIN_read(PIN_KEY1)) hal_bootloader();   // same boot key as the stock firmware
+  if(!PIN_read(PIN_KEY1)) hal_bootloader();  // same boot key as the stock firmware
 
   proto_load_boot_config();
   HID_init();
@@ -137,8 +140,11 @@ void main(void) {
     DLY_ms(BLOB_TICK_MS);
 
     raw = read_keys();
-    if(raw != last) { last = raw; cnt = 0; }
-    else if(cnt < DEBOUNCE_TICKS && ++cnt == DEBOUNCE_TICKS) stable = raw;
+    if(raw != last) {
+      last = raw;
+      cnt = 0;
+    } else if(cnt < DEBOUNCE_TICKS && ++cnt == DEBOUNCE_TICKS)
+      stable = raw;
 
     proto_poll();
     engine_tick(stable);

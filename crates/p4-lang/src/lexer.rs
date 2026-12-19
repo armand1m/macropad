@@ -30,12 +30,15 @@ impl Tok {
     pub fn describe(&self) -> String {
         match self {
             Tok::Ident(s) => format!("`{s}`"),
-            Tok::Num(n, u) => format!("`{n}{}`", match u {
-                Unit::None => "",
-                Unit::Ms => "ms",
-                Unit::S => "s",
-                Unit::Pct => "%",
-            }),
+            Tok::Num(n, u) => format!(
+                "`{n}{}`",
+                match u {
+                    Unit::None => "",
+                    Unit::Ms => "ms",
+                    Unit::S => "s",
+                    Unit::Pct => "%",
+                }
+            ),
             Tok::Color(c) => format!("`#{:02x}{:02x}{:02x}`", c[0], c[1], c[2]),
             Tok::Str(_) => "a string".into(),
             Tok::Sym(c) => format!("`{c}`"),
@@ -170,7 +173,11 @@ pub fn lex(src: &str) -> Result<Vec<(Tok, Span)>, Diag> {
             }
             _ => {
                 let len = src[i..].chars().next().map_or(1, char::len_utf8);
-                return Err(Diag::new(i..i + len, format!("unexpected `{}`", &src[i..i + len]), "not part of the language"));
+                return Err(Diag::new(
+                    i..i + len,
+                    format!("unexpected `{}`", &src[i..i + len]),
+                    "not part of the language",
+                ));
             }
         }
     }

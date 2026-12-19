@@ -11,8 +11,8 @@
 #include "store.h"
 #include "proto.h"
 
-#define MB_IDLE    0      // response (or nothing) ready
-#define MB_PENDING 1      // command waiting for proto_poll()
+#define MB_IDLE    0  // response (or nothing) ready
+#define MB_PENDING 1  // command waiting for proto_poll()
 
 #define FW_VERSION_MAJOR 0
 #define FW_VERSION_MINOR 2
@@ -27,13 +27,17 @@ static __xdata uint8_t source = SRC_BUILTIN;
 static __xdata uint16_t upload_len;
 static __xdata uint8_t uploading;
 
-uint8_t proto_source(void) { return source; }
-void proto_set_source(uint8_t src) { source = src; }
+uint8_t proto_source(void) {
+  return source;
+}
+void proto_set_source(uint8_t src) {
+  source = src;
+}
 
 // ---- ISR side ----------------------------------------------------------------------
 void proto_set_report(__xdata uint8_t *buf, uint8_t len) {
   uint8_t i;
-  if(mb_state != MB_IDLE) return;                 // busy: drop, host will retry
+  if(mb_state != MB_IDLE) return;  // busy: drop, host will retry
   for(i = 0; i < PROTO_REPORT_SIZE; i++) mbox[i] = i < len ? buf[i] : 0;
   mb_state = MB_PENDING;
 }
@@ -43,8 +47,8 @@ uint8_t proto_get_report(__xdata uint8_t *buf) {
   if(mb_state != MB_IDLE) {
     buf[0] = ST_BUSY;
     for(i = 1; i < PROTO_REPORT_SIZE; i++) buf[i] = 0;
-  }
-  else for(i = 0; i < PROTO_REPORT_SIZE; i++) buf[i] = mbox[i];
+  } else
+    for(i = 0; i < PROTO_REPORT_SIZE; i++) buf[i] = mbox[i];
   return PROTO_REPORT_SIZE;
 }
 
@@ -57,15 +61,17 @@ static void load_default(void) {
 
 // Called when an upload fails: go back to the saved config, else the built-in one.
 static void restore(void) {
-  if(store_load()) source = SRC_FLASH;
-  else load_default();
+  if(store_load())
+    source = SRC_FLASH;
+  else
+    load_default();
   engine_start();
 }
 
 void proto_poll(void) {
   uint8_t cmd, seq, n, st = ST_OK, i;
   uint16_t off;
-  __xdata uint8_t *d = &mbox[3];                  // response data
+  __xdata uint8_t *d = &mbox[3];  // response data
 
   if(mb_state != MB_PENDING) return;
   cmd = mbox[0];
@@ -73,6 +79,7 @@ void proto_poll(void) {
   off = (uint16_t)mbox[2] | ((uint16_t)mbox[3] << 8);
   n = mbox[4];
 
+  // clang-format off
   switch(cmd) {
     case CMD_HELLO:
       d[0] = PROTO_VERSION;
@@ -123,7 +130,7 @@ void proto_poll(void) {
 
     case CMD_READ_FLASH:                          // off = code address
       if(n > PROTO_REPORT_SIZE - 3 || off + n > 0x4000) { st = ST_RANGE; break; }
-      for(i = 0; i < n; i++) d[i] = ((__code uint8_t *)off)[i];
+      for(i = 0; i < n; i++) d[i] = ((__code const uint8_t *)off)[i];
       break;
 
     case CMD_READ:
@@ -148,8 +155,10 @@ void proto_poll(void) {
     default:
       st = ST_BAD_CMD;
   }
+  // clang-format on
 
-  if(st != ST_OK && cmd != CMD_SAVE) for(i = 0; i < PROTO_REPORT_SIZE - 3; i++) d[i] = 0;
+  if(st != ST_OK && cmd != CMD_SAVE)
+    for(i = 0; i < PROTO_REPORT_SIZE - 3; i++) d[i] = 0;
   mbox[0] = st;
   mbox[1] = cmd;
   mbox[2] = seq;
@@ -158,6 +167,8 @@ void proto_poll(void) {
 
 // exported for main.c at boot
 void proto_load_boot_config(void) {
-  if(store_load()) source = SRC_FLASH;
-  else load_default();
+  if(store_load())
+    source = SRC_FLASH;
+  else
+    load_default();
 }

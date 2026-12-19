@@ -2,7 +2,9 @@
 
 use std::collections::HashMap;
 
-use p4_blob::{idle, layer_op, press, Binding, Combo, Config, Effect, Layer, Op, Rgb, MAX_COMBOS, MAX_LAYERS, NUM_KEYS, TICK_MS};
+use p4_blob::{
+    idle, layer_op, press, Binding, Combo, Config, Effect, Layer, Op, Rgb, MAX_COMBOS, MAX_LAYERS, NUM_KEYS, TICK_MS,
+};
 
 use crate::lexer::Unit;
 use crate::names;
@@ -42,8 +44,18 @@ pub fn lower(file: &File) -> (Option<Config>, Vec<Diag>) {
             }
         }
     }
-    let tapping_term_ticks = cx.ticks(tapping, &file.settings.iter().find(|s| s.name.v == "tapping_term").map(|s| s.value.span.clone()).unwrap_or(0..0), "tapping_term", 1);
-    let combo_term_ticks = cx.ticks(combo_term, &file.settings.iter().find(|s| s.name.v == "combo_term").map(|s| s.value.span.clone()).unwrap_or(0..0), "combo_term", 1);
+    let tapping_term_ticks = cx.ticks(
+        tapping,
+        &file.settings.iter().find(|s| s.name.v == "tapping_term").map(|s| s.value.span.clone()).unwrap_or(0..0),
+        "tapping_term",
+        1,
+    );
+    let combo_term_ticks = cx.ticks(
+        combo_term,
+        &file.settings.iter().find(|s| s.name.v == "combo_term").map(|s| s.value.span.clone()).unwrap_or(0..0),
+        "combo_term",
+        1,
+    );
 
     // ---- palette and layer names (layers can refer to each other in any order) ----
     for (name, c) in &file.palette {
@@ -53,15 +65,26 @@ pub fn lower(file: &File) -> (Option<Config>, Vec<Diag>) {
     }
     for (i, l) in file.layers.iter().enumerate() {
         if cx.layers.insert(l.name.v.as_str(), i).is_some() {
-            cx.diags.push(Diag::new(l.name.span.clone(), format!("layer `{}` is defined twice", l.name.v), "a second layer with this name"));
+            cx.diags.push(Diag::new(
+                l.name.span.clone(),
+                format!("layer `{}` is defined twice", l.name.v),
+                "a second layer with this name",
+            ));
         }
     }
     if file.layers.is_empty() {
-        cx.diags.push(Diag::new(0..0, "no layers", "a config needs at least one layer").help("add `layer main color #0050ff { k1 media play_pause }`"));
+        cx.diags.push(
+            Diag::new(0..0, "no layers", "a config needs at least one layer")
+                .help("add `layer main color #0050ff { k1 media play_pause }`"),
+        );
     }
     if file.layers.len() > MAX_LAYERS {
         let l = &file.layers[MAX_LAYERS];
-        cx.diags.push(Diag::new(l.name.span.clone(), format!("too many layers: {} of at most {MAX_LAYERS}", file.layers.len()), "one too many"));
+        cx.diags.push(Diag::new(
+            l.name.span.clone(),
+            format!("too many layers: {} of at most {MAX_LAYERS}", file.layers.len()),
+            "one too many",
+        ));
     }
 
     // ---- layers ----
@@ -81,7 +104,11 @@ pub fn lower(file: &File) -> (Option<Config>, Vec<Diag>) {
         for (k, b) in &l.keys {
             if let Some(first) = &seen[k.v] {
                 let _ = first;
-                cx.diags.push(Diag::new(k.span.clone(), format!("k{} is bound twice in layer `{}`", k.v + 1, l.name.v), "a second binding for this key"));
+                cx.diags.push(Diag::new(
+                    k.span.clone(),
+                    format!("k{} is bound twice in layer `{}`", k.v + 1, l.name.v),
+                    "a second binding for this key",
+                ));
             }
             seen[k.v] = Some(k.span.clone());
             keys[k.v] = cx.binding(b);
@@ -95,12 +122,20 @@ pub fn lower(file: &File) -> (Option<Config>, Vec<Diag>) {
         let mut mask = 0u8;
         for k in &c.keys {
             if mask & (1 << k.v) != 0 {
-                cx.diags.push(Diag::new(k.span.clone(), format!("k{} appears twice in this combo", k.v + 1), "repeated"));
+                cx.diags.push(Diag::new(
+                    k.span.clone(),
+                    format!("k{} appears twice in this combo", k.v + 1),
+                    "repeated",
+                ));
             }
             mask |= 1 << k.v;
         }
         if c.keys.len() < 2 {
-            cx.diags.push(Diag::new(c.span.clone(), "a combo needs at least two keys", "like `combo k1+k3 -> media mute`"));
+            cx.diags.push(Diag::new(
+                c.span.clone(),
+                "a combo needs at least two keys",
+                "like `combo k1+k3 -> media mute`",
+            ));
         }
         if let Some(prev) = combos.iter().position(|x: &Combo| x.mask == mask) {
             let _ = prev;
@@ -113,7 +148,11 @@ pub fn lower(file: &File) -> (Option<Config>, Vec<Diag>) {
     }
     if combos.len() > MAX_COMBOS {
         let c = &file.combos[MAX_COMBOS];
-        cx.diags.push(Diag::new(c.span.clone(), format!("too many combos: {} of at most {MAX_COMBOS}", file.combos.len()), "one too many"));
+        cx.diags.push(Diag::new(
+            c.span.clone(),
+            format!("too many combos: {} of at most {MAX_COMBOS}", file.combos.len()),
+            "one too many",
+        ));
     }
 
     if !cx.diags.is_empty() {
@@ -142,7 +181,10 @@ impl<'a> Ctx<'a> {
             (v, Unit::Ms) => Some(v),
             (v, Unit::S) => Some(v * 1000),
             (_, Unit::None) => {
-                self.diags.push(Diag::new(n.span.clone(), "missing unit", "a duration needs a unit").help(format!("write `{}ms` or `{}s`", n.v.0, n.v.0)));
+                self.diags.push(
+                    Diag::new(n.span.clone(), "missing unit", "a duration needs a unit")
+                        .help(format!("write `{}ms` or `{}s`", n.v.0, n.v.0)),
+                );
                 None
             }
             (_, Unit::Pct) => {
@@ -156,12 +198,19 @@ impl<'a> Ctx<'a> {
     fn ticks(&mut self, ms: i64, span: &Span, what: &str, min: i64) -> u8 {
         let t = TICK_MS as i64;
         if ms % t != 0 {
-            self.diags.push(Diag::new(span.clone(), format!("{what} must be a multiple of {t} ms"), format!("{ms} ms isn't")).help(format!("the engine runs every {t} ms; try {}ms", (ms + t / 2) / t * t)));
+            self.diags.push(
+                Diag::new(span.clone(), format!("{what} must be a multiple of {t} ms"), format!("{ms} ms isn't"))
+                    .help(format!("the engine runs every {t} ms; try {}ms", (ms + t / 2) / t * t)),
+            );
             return 0;
         }
         let ticks = ms / t;
         if ticks < min || ticks > 255 {
-            self.err(span, format!("{what} must be between {} ms and {} ms", min * t, 255 * t), format!("{ms} ms is out of range"));
+            self.err(
+                span,
+                format!("{what} must be between {} ms and {} ms", min * t, 255 * t),
+                format!("{ms} ms is out of range"),
+            );
             return 0;
         }
         ticks as u8
@@ -197,7 +246,11 @@ impl<'a> Ctx<'a> {
                 "layer" => match layer {
                     Some(l) => Some(l),
                     None => {
-                        self.err(&c.span, "`layer` means the layer's own colour", "only usable inside a layer's effects");
+                        self.err(
+                            &c.span,
+                            "`layer` means the layer's own colour",
+                            "only usable inside a layer's effects",
+                        );
                         None
                     }
                 },
@@ -205,7 +258,8 @@ impl<'a> Ctx<'a> {
                     Some(rgb) => Some(*rgb),
                     None => {
                         let mut d = Diag::new(c.span.clone(), format!("unknown colour `{n}`"), "not in the palette");
-                        let names: Vec<&str> = self.palette.keys().copied().chain(["white", "black", "layer"]).collect();
+                        let names: Vec<&str> =
+                            self.palette.keys().copied().chain(["white", "black", "layer"]).collect();
                         d = match names::suggest(n, names) {
                             Some(s) => d.help(format!("did you mean `{s}`?")),
                             None => d.help("use `#rrggbb`, or name it in a `palette { ... }` block"),
@@ -252,7 +306,18 @@ impl<'a> Ctx<'a> {
         let n = e.args.len();
         if n < min || n > max {
             let span = e.args.first().map_or(e.name.span.clone(), |a| a.span.start..e.args.last().unwrap().span.end);
-            self.diags.push(Diag::new(span, format!("`{}` takes {}", e.name.v, if min == max { format!("{min} argument(s)") } else { format!("{min} to {max} arguments") }), format!("got {n}")).help(format!("write `{usage}`")));
+            self.diags.push(
+                Diag::new(
+                    span,
+                    format!(
+                        "`{}` takes {}",
+                        e.name.v,
+                        if min == max { format!("{min} argument(s)") } else { format!("{min} to {max} arguments") }
+                    ),
+                    format!("got {n}"),
+                )
+                .help(format!("write `{usage}`")),
+            );
             return false;
         }
         true
@@ -280,7 +345,11 @@ impl<'a> Ctx<'a> {
                     if let Some(n) = self.arg_num(&e.args[0]) {
                         if let Some(ms) = self.duration_ms(&n) {
                             if ms % 100 != 0 || !(100..=25_500).contains(&ms) {
-                                self.err(&n.span, "a breathe period is 100 ms to 25.5 s, in steps of 100 ms", format!("{ms} ms"));
+                                self.err(
+                                    &n.span,
+                                    "a breathe period is 100 ms to 25.5 s, in steps of 100 ms",
+                                    format!("{ms} ms"),
+                                );
                             } else {
                                 fx.speed = (ms / 100) as u8;
                             }
@@ -340,7 +409,11 @@ impl<'a> Ctx<'a> {
             if let Some(n) = self.arg_num(&e.args[0]) {
                 if let Some(ms) = self.duration_ms(&n) {
                     if ms % 10 != 0 || !(10..=2550).contains(&ms) {
-                        self.err(&n.span, "a press effect lasts 10 ms to 2.55 s, in steps of 10 ms", format!("{ms} ms"));
+                        self.err(
+                            &n.span,
+                            "a press effect lasts 10 ms to 2.55 s, in steps of 10 ms",
+                            format!("{ms} ms"),
+                        );
                     } else {
                         fx.speed = (ms / 10) as u8;
                     }
@@ -354,7 +427,11 @@ impl<'a> Ctx<'a> {
     }
 
     fn unknown_effect(&mut self, e: &EffectExpr, w: &str, known: &[&str], what: &str) {
-        let mut d = Diag::new(e.name.span.clone(), format!("unknown {what} effect `{w}`"), format!("not one of the {what} effects"));
+        let mut d = Diag::new(
+            e.name.span.clone(),
+            format!("unknown {what} effect `{w}`"),
+            format!("not one of the {what} effects"),
+        );
         d = match names::suggest(w, known.iter().copied()) {
             Some(s) => d.help(format!("did you mean `{s}`?")),
             None => d.help(format!("{what} effects: {}", known.join(", "))),
@@ -460,7 +537,11 @@ impl<'a> Ctx<'a> {
                 let ms = self.duration_ms(d)?;
                 let t = TICK_MS as i64;
                 if ms % t != 0 || ms <= 0 {
-                    self.diags.push(Diag::new(d.span.clone(), format!("a wait must be a positive multiple of {t} ms"), format!("{ms} ms")));
+                    self.diags.push(Diag::new(
+                        d.span.clone(),
+                        format!("a wait must be a positive multiple of {t} ms"),
+                        format!("{ms} ms"),
+                    ));
                     return None;
                 }
                 let mut ticks = ms / t;
@@ -478,8 +559,12 @@ impl<'a> Ctx<'a> {
                     LayerAction::Toggle => (layer_op::TOGGLE, self.layer_ref(target.as_ref()?)?),
                     LayerAction::While => {
                         self.diags.push(
-                            Diag::new(a.span.clone(), "`layer while` only works as a whole key's action", "inside a macro")
-                                .help("it switches on press and back on release; use `layer to NAME` in a macro"),
+                            Diag::new(
+                                a.span.clone(),
+                                "`layer while` only works as a whole key's action",
+                                "inside a macro",
+                            )
+                            .help("it switches on press and back on release; use `layer to NAME` in a macro"),
                         );
                         return None;
                     }
@@ -501,7 +586,10 @@ impl<'a> Ctx<'a> {
             } else if let Some(u) = names::key(&p.v) {
                 if let Some((_, first)) = usage {
                     let first = first.clone();
-                    self.diags.push(Diag::new(p.span.clone(), "a shortcut presses one key plus modifiers", "a second key").with_note(first, "the first key"));
+                    self.diags.push(
+                        Diag::new(p.span.clone(), "a shortcut presses one key plus modifiers", "a second key")
+                            .with_note(first, "the first key"),
+                    );
                     return None;
                 }
                 usage = Some((u, &p.span));
@@ -576,7 +664,11 @@ impl<'a> Ctx<'a> {
                 let names: Vec<&str> = self.layers.keys().copied().collect();
                 d = match names::suggest(&t.v, names.iter().copied()) {
                     Some(s) => d.help(format!("did you mean `{s}`?")),
-                    None => d.help(format!("layers: {}", { let mut n = names; n.sort(); n.join(", ") })),
+                    None => d.help(format!("layers: {}", {
+                        let mut n = names;
+                        n.sort();
+                        n.join(", ")
+                    })),
                 };
                 self.diags.push(d);
                 None

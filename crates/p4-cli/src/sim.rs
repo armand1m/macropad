@@ -14,11 +14,30 @@ use std::time::{Duration, Instant};
 /// US-layout character for a keyboard usage, unshifted and shifted.
 fn ascii(usage: u8, shift: bool) -> Option<char> {
     const ROW: &[(u8, char, char)] = &[
-        (0x1E, '1', '!'), (0x1F, '2', '@'), (0x20, '3', '#'), (0x21, '4', '$'), (0x22, '5', '%'),
-        (0x23, '6', '^'), (0x24, '7', '&'), (0x25, '8', '*'), (0x26, '9', '('), (0x27, '0', ')'),
-        (0x28, '\n', '\n'), (0x2B, '\t', '\t'), (0x2C, ' ', ' '), (0x2D, '-', '_'), (0x2E, '=', '+'),
-        (0x2F, '[', '{'), (0x30, ']', '}'), (0x31, '\\', '|'), (0x33, ';', ':'), (0x34, '\'', '"'),
-        (0x35, '`', '~'), (0x36, ',', '<'), (0x37, '.', '>'), (0x38, '/', '?'),
+        (0x1E, '1', '!'),
+        (0x1F, '2', '@'),
+        (0x20, '3', '#'),
+        (0x21, '4', '$'),
+        (0x22, '5', '%'),
+        (0x23, '6', '^'),
+        (0x24, '7', '&'),
+        (0x25, '8', '*'),
+        (0x26, '9', '('),
+        (0x27, '0', ')'),
+        (0x28, '\n', '\n'),
+        (0x2B, '\t', '\t'),
+        (0x2C, ' ', ' '),
+        (0x2D, '-', '_'),
+        (0x2E, '=', '+'),
+        (0x2F, '[', '{'),
+        (0x30, ']', '}'),
+        (0x31, '\\', '|'),
+        (0x33, ';', ':'),
+        (0x34, '\'', '"'),
+        (0x35, '`', '~'),
+        (0x36, ',', '<'),
+        (0x37, '.', '>'),
+        (0x38, '/', '?'),
     ];
     if (0x04..=0x1D).contains(&usage) {
         let c = (b'a' + usage - 0x04) as char;
@@ -54,7 +73,8 @@ impl Log {
                     }
                     return;
                 }
-                let names: Vec<String> = keys.iter().filter(|k| **k != 0).map(|k| p4_lang::shortcut_name(*mods, *k)).collect();
+                let names: Vec<String> =
+                    keys.iter().filter(|k| **k != 0).map(|k| p4_lang::shortcut_name(*mods, *k)).collect();
                 let s = if names.is_empty() { p4_lang::shortcut_name(*mods, 0) } else { names.join(" + ") };
                 self.line(e.ms, format!("key {s}"));
             }
@@ -66,9 +86,16 @@ impl Log {
             Report::Mouse { buttons, dx, dy, wheel } => {
                 let mut parts = Vec::new();
                 if *buttons != self.mouse_buttons {
-                    let names: Vec<&str> =
-                        [(1, "left"), (2, "right"), (4, "middle")].iter().filter(|(b, _)| buttons & b != 0).map(|(_, n)| *n).collect();
-                    parts.push(if names.is_empty() { "buttons up".to_string() } else { format!("click {}", names.join("+")) });
+                    let names: Vec<&str> = [(1, "left"), (2, "right"), (4, "middle")]
+                        .iter()
+                        .filter(|(b, _)| buttons & b != 0)
+                        .map(|(_, n)| *n)
+                        .collect();
+                    parts.push(if names.is_empty() {
+                        "buttons up".to_string()
+                    } else {
+                        format!("click {}", names.join("+"))
+                    });
                     self.mouse_buttons = *buttons;
                 }
                 if *dx != 0 || *dy != 0 {
@@ -95,7 +122,8 @@ impl Log {
         if let Some((_, last)) = self.lines.last_mut() {
             let base = last.split(" ×").next().unwrap_or(last).to_string();
             if base == s && (s.starts_with("mouse move") || s.starts_with("mouse scroll")) {
-                let n: u32 = last.rsplit(" ×").next().and_then(|n| n.parse().ok()).filter(|_| last.contains(" ×")).unwrap_or(1);
+                let n: u32 =
+                    last.rsplit(" ×").next().and_then(|n| n.parse().ok()).filter(|_| last.contains(" ×")).unwrap_or(1);
                 *last = format!("{s} ×{}", n + 1);
                 return;
             }
@@ -157,7 +185,13 @@ const GAP_MS: u64 = 100;
 
 fn keys_mask(s: &str) -> Result<u8> {
     s.split('+').try_fold(0u8, |m, k| {
-        let n: u8 = k.trim().trim_start_matches('k').parse().ok().filter(|n| (1..=4).contains(n)).with_context(|| format!("`{k}` isn't a key (1-4 or k1-k4)"))?;
+        let n: u8 = k
+            .trim()
+            .trim_start_matches('k')
+            .parse()
+            .ok()
+            .filter(|n| (1..=4).contains(n))
+            .with_context(|| format!("`{k}` isn't a key (1-4 or k1-k4)"))?;
         Ok(m | 1 << (n - 1))
     })
 }
@@ -186,7 +220,9 @@ pub fn parse_script(src: &str) -> Result<Vec<Step>> {
                 ["press", k] => Step::Press(keys_mask(k)?),
                 ["release", k] => Step::Release(keys_mask(k)?),
                 ["wait", d] => Step::Wait(duration_ms(d)?),
-                _ => bail!("can't read `{s}`: use tap K, hold K DURATION, press K, release K, wait DURATION (K = 1-4, or 1+3)"),
+                _ => bail!(
+                    "can't read `{s}`: use tap K, hold K DURATION, press K, release K, wait DURATION (K = 1-4, or 1+3)"
+                ),
             })
         })
         .collect()
@@ -213,7 +249,8 @@ pub fn run_script(blob: &[u8], names: &[String], steps: &[Step], color: bool) ->
         }
     };
     advance(&mut sim, &mut log, 20);
-    let mut out = format!("{:>8}  layer {}   {}\n", "start", layer_label(names, sim.layer()), led_row(&sim.leds(), color, 2));
+    let mut out =
+        format!("{:>8}  layer {}   {}\n", "start", layer_label(names, sim.layer()), led_row(&sim.leds(), color, 2));
     for step in steps {
         log.flush();
         let from = log.lines.len();
@@ -286,7 +323,8 @@ pub fn interactive(path: &Path, load: &dyn Fn(&Path) -> Result<Vec<u8>>) -> Resu
         execute!(
             out,
             event::PushKeyboardEnhancementFlags(
-                event::KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES | event::KeyboardEnhancementFlags::REPORT_EVENT_TYPES
+                event::KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES
+                    | event::KeyboardEnhancementFlags::REPORT_EVENT_TYPES
             )
         )?;
     }
@@ -374,7 +412,15 @@ pub fn interactive(path: &Path, load: &dyn Fn(&Path) -> Result<Vec<u8>>) -> Resu
     result
 }
 
-fn draw(out: &mut impl Write, path: &Path, names: &[String], sim: &Sim, log: &Log, status: &str, releases: bool) -> Result<()> {
+fn draw(
+    out: &mut impl Write,
+    path: &Path,
+    names: &[String],
+    sim: &Sim,
+    log: &Log,
+    status: &str,
+    releases: bool,
+) -> Result<()> {
     use crossterm::{cursor, queue, terminal};
     let (_, rows) = terminal::size().unwrap_or((80, 24));
     queue!(out, cursor::MoveTo(0, 0), terminal::Clear(terminal::ClearType::All))?;
@@ -386,7 +432,9 @@ fn draw(out: &mut impl Write, path: &Path, names: &[String], sim: &Sim, log: &Lo
     let row = led_row(&sim.leds(), true, 6);
     lines.push(format!("  {row}"));
     lines.push(format!("  {row}"));
-    let held: String = (0..4).map(|i| if sim.keys() & 1 << i != 0 { format!("  [{}]  ", i + 1) } else { format!("   {}   ", i + 1) }).collect();
+    let held: String = (0..4)
+        .map(|i| if sim.keys() & 1 << i != 0 { format!("  [{}]  ", i + 1) } else { format!("   {}   ", i + 1) })
+        .collect();
     lines.push(format!("  {held}"));
     lines.push(String::new());
     lines.push("the computer receives:".into());
@@ -401,7 +449,8 @@ fn draw(out: &mut impl Write, path: &Path, names: &[String], sim: &Sim, log: &Lo
     lines.push(if releases {
         "hold 1-4 like the real keys · r reload the file · c clear · q quit".into()
     } else {
-        "1-4 tap · shift+1-4 hold/release (your terminal can't report key releases) · r reload · c clear · q quit".into()
+        "1-4 tap · shift+1-4 hold/release (your terminal can't report key releases) · r reload · c clear · q quit"
+            .into()
     });
     for (i, l) in lines.iter().enumerate() {
         queue!(out, cursor::MoveTo(0, i as u16), crossterm::style::Print(l))?;

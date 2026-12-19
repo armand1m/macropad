@@ -18,14 +18,19 @@ Each check guards a bug that only showed on the real chip:
    reaching the bootloader.
 4. Budgets: stack headroom, code and xRAM size.
 """
-import os, re, shutil, subprocess, sys
+
+import os
+import re
+import shutil
+import subprocess
+import sys
 
 BUILD = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..", "build")
 IHX = os.path.join(BUILD, "push4.ihx")
-CLOCK = 192e6           # s51 runs a 12-clock 8051; 12 x 16 MHz approximates the CH552
-MIN_STACK = 128         # bytes of iRAM stack that must stay free
+CLOCK = 192e6  # s51 runs a 12-clock 8051; 12 x 16 MHz approximates the CH552
+MIN_STACK = 128  # bytes of iRAM stack that must stay free
 BOOT_ADDR = 0x3800
-EMPTY_FLASH = 0x3000    # config slots: never executed
+EMPTY_FLASH = 0x3000  # config slots: never executed
 SFR_UDEV_CTRL, SFR_USB_CTRL = 0xD1, 0xE2
 # Library helpers that use only registers, so they are safe from an interrupt.
 REENTRANT_LIB = {"__gptrget", "__gptrput", "__sdcc_banked_call", "__sdcc_banked_ret"}
@@ -70,8 +75,8 @@ def parse_asm():
                 if area == "CSEG" and func:
                     calls[func].add(call.group(1))
                 elif vectors and call.group(1) != "__sdcc_gsinit_startup":
-                    roots.add(call.group(1))   # interrupt vector (the reset vector excluded)
-        for sym in osym:                      # overlay symbols are named _<func>_<local>
+                    roots.add(call.group(1))  # interrupt vector (the reset vector excluded)
+        for sym in osym:  # overlay symbols are named _<func>_<local>
             owner = max((f for f in defined if sym.startswith(f + "_")), key=len, default=None)
             if owner:
                 overlay.setdefault(owner, []).append(sym)
@@ -95,16 +100,22 @@ def check_interrupts():
     main = reachable(calls, {"_main"})
 
     owners = {f: overlay[f] for f in isr if f in overlay}
-    check("nothing reached from an interrupt uses overlay RAM", not owners,
-          "\n".join(f"{f}: {', '.join(s)}" for f, s in sorted(owners.items()))
-          + "\nbuild its file with --nooverlay (ISR_OBJS in the Makefile)")
+    check(
+        "nothing reached from an interrupt uses overlay RAM",
+        not owners,
+        "\n".join(f"{f}: {', '.join(s)}" for f, s in sorted(owners.items()))
+        + "\nbuild its file with --nooverlay (ISR_OBJS in the Makefile)",
+    )
 
     lib = sorted(f for f in isr if f not in defined and f not in REENTRANT_LIB)
     check("no non-reentrant library helper is called from an interrupt", not lib, ", ".join(lib))
 
     shared = sorted(isr & main - set(roots))
-    check("no function is called from both the interrupt and the main loop", not shared,
-          ", ".join(shared) + "\ntheir static locals would be overwritten mid-call")
+    check(
+        "no function is called from both the interrupt and the main loop",
+        not shared,
+        ", ".join(shared) + "\ntheir static locals would be overwritten mid-call",
+    )
 
 
 # ---- 2/3. simulation -------------------------------------------------------------------
@@ -117,9 +128,13 @@ def sym(name):
 
 
 def s51(commands):
-    out = subprocess.run(["s51", "-t", "8052", "-X", f"{CLOCK:g}", IHX],
-                         input="\n".join(commands + ["quit"]) + "\n",
-                         capture_output=True, text=True, timeout=120).stdout
+    out = subprocess.run(
+        ["s51", "-t", "8052", "-X", f"{CLOCK:g}", IHX],
+        input="\n".join(commands + ["quit"]) + "\n",
+        capture_output=True,
+        text=True,
+        timeout=120,
+    ).stdout
     out = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", out)
     stops = [int(m.group(1), 16) for m in re.finditer(r"Stop at 0x([0-9a-f]+)", out)]
     ticks = [int(m.group(1)) for m in re.finditer(r"Simulated (\d+) ticks", out)]
@@ -148,31 +163,61 @@ def check_simulation():
 
     dumps = []
     for fill in (0xA5, 0x5A):
-        out, _, _ = s51([f"fill xram 0 0x3ff {fill:#x}", f"break {main:#x}", "run",
-                         "dump xram 0 0x3ff"])
+        out, _, _ = s51(
+            [f"fill xram 0 0x3ff {fill:#x}", f"break {main:#x}", "run", "dump xram 0 0x3ff"]
+        )
         dumps.append((fill, xram_dump(out)))
-    left = [a for a in range(0x400)
-            if all(d.get(a) == fill for fill, d in dumps)]
-    check("startup clears all 1 KB of xRAM before main()",
-          len(dumps[0][1]) == 0x400 and not left,
-          f"{len(left)} bytes kept the garbage, first at {left[0]:#06x}" if left else
-          f"read {len(dumps[0][1])} of 1024 bytes")
+    left = [a for a in range(0x400) if all(d.get(a) == fill for fill, d in dumps)]
+    check(
+        "startup clears all 1 KB of xRAM before main()",
+        len(dumps[0][1]) == 0x400 and not left,
+        f"{len(left)} bytes kept the garbage, first at {left[0]:#06x}"
+        if left
+        else f"read {len(dumps[0][1])} of 1024 bytes",
+    )
 
-    out, stops, _ = s51(["fill xram 0 0x3ff 0x5a", f"break {EMPTY_FLASH:#x}",
-                         f"break {BOOT_ADDR:#x}", f"break {tick:#x} 400", "run"])
-    check("400 engine ticks from garbage xRAM without crashing",
-          stops[-1:] == [tick], f"stopped at {[hex(s) for s in stops]}")
+    out, stops, _ = s51(
+        [
+            "fill xram 0 0x3ff 0x5a",
+            f"break {EMPTY_FLASH:#x}",
+            f"break {BOOT_ADDR:#x}",
+            f"break {tick:#x} 400",
+            "run",
+        ]
+    )
+    check(
+        "400 engine ticks from garbage xRAM without crashing",
+        stops[-1:] == [tick],
+        f"stopped at {[hex(s) for s in stops]}",
+    )
 
-    out, stops, ticks = s51([f"break {tick:#x} 3", "run", f"dump sfr {SFR_USB_CTRL:#x} {SFR_USB_CTRL:#x}",
-                             f"pc {hal_boot:#x}", f"break {BOOT_ADDR:#x}", "run",
-                             f"dump sfr {SFR_UDEV_CTRL:#x} {SFR_UDEV_CTRL:#x}",
-                             f"dump sfr {SFR_USB_CTRL:#x} {SFR_USB_CTRL:#x}"])
-    detached_ms = ticks[-1] / CLOCK * 1000 if len(ticks) >= 2 else 0   # s51 times each run
-    check("hal_bootloader reaches the bootloader", stops[-1:] == [BOOT_ADDR],
-          f"stopped at {[hex(s) for s in stops]}")
-    check("hal_bootloader turns USB off first", sfr(out, SFR_USB_CTRL) == 0 and sfr(out, SFR_UDEV_CTRL) == 0,
-          f"USB_CTRL={sfr(out, SFR_USB_CTRL)} UDEV_CTRL={sfr(out, SFR_UDEV_CTRL)}")
-    check(f"hal_bootloader stays detached >= 50 ms (simulated {detached_ms:.0f} ms)", detached_ms >= 50)
+    out, stops, ticks = s51(
+        [
+            f"break {tick:#x} 3",
+            "run",
+            f"dump sfr {SFR_USB_CTRL:#x} {SFR_USB_CTRL:#x}",
+            f"pc {hal_boot:#x}",
+            f"break {BOOT_ADDR:#x}",
+            "run",
+            f"dump sfr {SFR_UDEV_CTRL:#x} {SFR_UDEV_CTRL:#x}",
+            f"dump sfr {SFR_USB_CTRL:#x} {SFR_USB_CTRL:#x}",
+        ]
+    )
+    detached_ms = ticks[-1] / CLOCK * 1000 if len(ticks) >= 2 else 0  # s51 times each run
+    check(
+        "hal_bootloader reaches the bootloader",
+        stops[-1:] == [BOOT_ADDR],
+        f"stopped at {[hex(s) for s in stops]}",
+    )
+    check(
+        "hal_bootloader turns USB off first",
+        sfr(out, SFR_USB_CTRL) == 0 and sfr(out, SFR_UDEV_CTRL) == 0,
+        f"USB_CTRL={sfr(out, SFR_USB_CTRL)} UDEV_CTRL={sfr(out, SFR_UDEV_CTRL)}",
+    )
+    check(
+        f"hal_bootloader stays detached >= 50 ms (simulated {detached_ms:.0f} ms)",
+        detached_ms >= 50,
+    )
 
 
 # ---- 4. budgets -------------------------------------------------------------------------
@@ -183,9 +228,16 @@ def check_budgets():
     for name in ("EXTERNAL RAM", "ROM/EPROM/FLASH"):
         m = re.search(rf"{re.escape(name)}\s+\S+\s+\S+\s+(\d+)\s+(\d+)", mem)
         check(f"{name.lower()} {m.group(1)} of {m.group(2)} B", int(m.group(1)) <= int(m.group(2)))
-    startup = [l for l in open(os.path.join(BUILD, "push4.map")) if "___sdcc_external_startup" in l]
-    check("our xRAM-clearing startup hook is the one linked",
-          any(l.split()[-1] == "main" for l in startup), "".join(startup))
+    startup = [
+        line
+        for line in open(os.path.join(BUILD, "push4.map"))
+        if "___sdcc_external_startup" in line
+    ]
+    check(
+        "our xRAM-clearing startup hook is the one linked",
+        any(line.split()[-1] == "main" for line in startup),
+        "".join(startup),
+    )
 
 
 check_interrupts()

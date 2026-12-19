@@ -61,10 +61,14 @@ pub fn compile(src: &str) -> Result<Config, Vec<Diag>> {
         _ => return Err(diags),
     };
     // the chip's own limits (size, counts) are checked by the encoder
-    cfg.encode().map_err(|e| vec![Diag::new(0..0, e.to_string(), "for the whole config").help(match e {
-        p4_blob::BlobError::TooLarge { .. } => "long `type` texts and macros take the most room; identical actions are stored once".to_string(),
-        _ => "see the limits in the README".to_string(),
-    })])?;
+    cfg.encode().map_err(|e| {
+        vec![Diag::new(0..0, e.to_string(), "for the whole config").help(match e {
+            p4_blob::BlobError::TooLarge { .. } => {
+                "long `type` texts and macros take the most room; identical actions are stored once".to_string()
+            }
+            _ => "see the limits in the README".to_string(),
+        })]
+    })?;
     Ok(cfg)
 }
 
@@ -129,8 +133,12 @@ pub fn generated_c_files() -> Vec<(&'static str, String)> {
         ("src/default_blob.c", p4_blob::c_default_blob(&default_config()).expect("default config encodes")),
         (
             "test/demo_blob.c",
-            p4_blob::c_blob("demo_blob", "The `push4 demo` config (examples/demo.p4), for the engine tests.", &demo_config())
-                .expect("demo config encodes"),
+            p4_blob::c_blob(
+                "demo_blob",
+                "The `push4 demo` config (examples/demo.p4), for the engine tests.",
+                &demo_config(),
+            )
+            .expect("demo config encodes"),
         ),
     ]
 }

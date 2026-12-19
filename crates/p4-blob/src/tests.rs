@@ -2,7 +2,8 @@ use super::*;
 
 /// A small config exercising both binding kinds, shared programs and a combo.
 fn sample() -> Config {
-    let media = |u| Some(Binding::Simple { press: vec![Op::MediaDown(u)], release: vec![Op::MediaUp], repeat_ticks: 0 });
+    let media =
+        |u| Some(Binding::Simple { press: vec![Op::MediaDown(u)], release: vec![Op::MediaUp], repeat_ticks: 0 });
     let layer = |color| Layer {
         color,
         idle: Effect { kind: idle::SOLID, speed: 0, color, param: 0 },
@@ -11,7 +12,11 @@ fn sample() -> Config {
         keys: [
             media(0xB6),
             media(0xCD),
-            Some(Binding::Simple { press: vec![Op::KeyDown { mods: mods::GUI, usage: 0x06 }], release: vec![Op::KeyUp { mods: mods::GUI, usage: 0x06 }], repeat_ticks: 0 }),
+            Some(Binding::Simple {
+                press: vec![Op::KeyDown { mods: mods::GUI, usage: 0x06 }],
+                release: vec![Op::KeyUp { mods: mods::GUI, usage: 0x06 }],
+                repeat_ticks: 0,
+            }),
             Some(Binding::TapHold {
                 tap_press: vec![Op::Layer { op: layer_op::NEXT, layer: 0 }],
                 tap_release: vec![],
@@ -25,7 +30,10 @@ fn sample() -> Config {
         combo_term_ticks: 10,
         brightness: 160,
         layers: vec![layer(Rgb(0, 80, 255)), layer(Rgb(255, 200, 0))],
-        combos: vec![Combo { mask: 0b0101, binding: Binding::Simple { press: vec![Op::MediaDown(0xE2)], release: vec![Op::MediaUp], repeat_ticks: 0 } }],
+        combos: vec![Combo {
+            mask: 0b0101,
+            binding: Binding::Simple { press: vec![Op::MediaDown(0xE2)], release: vec![Op::MediaUp], repeat_ticks: 0 },
+        }],
     }
 }
 

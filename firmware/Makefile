@@ -14,7 +14,8 @@ BUILD_DIR  = build
 TARGET     = push4
 
 CC         = sdcc
-CFLAGS     = -mmcs51 --model-small --no-xinit-opt -DF_CPU=$(F_CPU) -I$(SRC_DIR)
+# --Werror: the build is warning-free, so any warning is new and worth a look.
+CFLAGS     = -mmcs51 --model-small --no-xinit-opt --Werror -DF_CPU=$(F_CPU) -I$(SRC_DIR)
 LFLAGS     = --code-size $(CODE_SIZE) --xram-size $(XRAM_SIZE) --xram-loc $(XRAM_LOC)
 
 # main.c must be linked first (it holds the interrupt vector)
@@ -55,7 +56,7 @@ clean:
 
 # Host test of the portable engine against the built-in default config
 test: $(BUILD_DIR)
-	cc -std=c99 -Wall -Wextra -O1 -I$(SRC_DIR) -o $(BUILD_DIR)/engine_test \
+	cc -std=c99 -Wall -Wextra -Wpedantic -Wshadow -Werror -O1 -I$(SRC_DIR) -o $(BUILD_DIR)/engine_test \
 	   test/engine_test.c test/demo_blob.c $(SRC_DIR)/engine.c $(SRC_DIR)/default_blob.c
 	$(BUILD_DIR)/engine_test
 

@@ -30,7 +30,6 @@
 mod header;
 pub use header::{c_blob, c_default_blob, c_header};
 
-
 use thiserror::Error;
 
 // ---------------------------------------------------------------------------------
@@ -267,17 +266,8 @@ pub type Program = Vec<Op>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Binding {
-    Simple {
-        press: Program,
-        release: Program,
-        repeat_ticks: u8,
-    },
-    TapHold {
-        tap_press: Program,
-        tap_release: Program,
-        hold_press: Program,
-        hold_release: Program,
-    },
+    Simple { press: Program, release: Program, repeat_ticks: u8 },
+    TapHold { tap_press: Program, tap_release: Program, hold_press: Program, hold_release: Program },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -509,7 +499,7 @@ pub fn verify(blob: &[u8]) -> Result<(), BlobError> {
         return Err(BlobError::BadHeader);
     }
     let len = u16::from_le_bytes([blob[hdr::LENGTH], blob[hdr::LENGTH + 1]]) as usize;
-    if len > blob.len() || len > MAX_BLOB || len < HEADER_SIZE {
+    if len > blob.len() || !(HEADER_SIZE..=MAX_BLOB).contains(&len) {
         return Err(BlobError::Malformed(hdr::LENGTH));
     }
     let stored = u16::from_le_bytes([blob[hdr::CRC], blob[hdr::CRC + 1]]);

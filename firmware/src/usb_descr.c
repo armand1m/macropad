@@ -7,7 +7,7 @@
 // ===================================================================================
 // Device Descriptor
 // ===================================================================================
-__code USB_DEV_DESCR DevDescr = {
+__code const USB_DEV_DESCR DevDescr = {
   .bLength            = sizeof(DevDescr),       // size of the descriptor in bytes: 18
   .bDescriptorType    = USB_DESCR_TYP_DEVICE,   // device descriptor: 0x01
   .bcdUSB             = 0x0110,                 // USB specification: USB 1.1
@@ -27,7 +27,7 @@ __code USB_DEV_DESCR DevDescr = {
 // ===================================================================================
 // HID Report Descriptor
 // ===================================================================================
-__code uint8_t ReportDescr[] ={
+__code const uint8_t ReportDescr[] ={
   // Standard keyboard
   0x05, 0x01,           // USAGE_PAGE (Generic Desktop)
   0x09, 0x06,           // USAGE (Keyboard)
@@ -110,7 +110,7 @@ __code uint8_t ReportDescr[] ={
 };
 
 // Config interface: one 64-byte feature report (no report ID) on a vendor usage page
-__code uint8_t VendorReportDescr[] = {
+__code const uint8_t VendorReportDescr[] = {
   0x06, 0x50, 0xff,     // USAGE_PAGE (Vendor 0xFF50)  = PROTO_USAGE_PAGE
   0x09, 0x34,           // USAGE (0x34)                = PROTO_USAGE
   0xa1, 0x01,           // COLLECTION (Application)
@@ -125,14 +125,14 @@ __code uint8_t VendorReportDescr[] = {
   0x81, 0x02,           //   INPUT (Data,Var,Abs)      (required, never sent)
   0xc0                  // END_COLLECTION
 };
-__code uint8_t VendorReportDescrLen = sizeof(VendorReportDescr);
+__code const uint8_t VendorReportDescrLen = sizeof(VendorReportDescr);
 
-__code uint8_t ReportDescrLen = sizeof(ReportDescr);
+__code const uint8_t ReportDescrLen = sizeof(ReportDescr);
 
 // ===================================================================================
 // Configuration Descriptor
 // ===================================================================================
-__code USB_CFG_DESCR_HID CfgDescr = {
+__code const USB_CFG_DESCR_HID CfgDescr = {
 
   // Configuration Descriptor
   .config = {
@@ -230,25 +230,25 @@ __code USB_CFG_DESCR_HID CfgDescr = {
 // ===================================================================================
 
 // Language Descriptor (Index 0)
-__code uint16_t LangDescr[] = {
+__code const uint16_t LangDescr[] = {
   ((uint16_t)USB_DESCR_TYP_STRING << 8) | sizeof(LangDescr), 0x0409 };  // US English
 
 // Manufacturer String Descriptor (Index 1)
-__code uint16_t ManufDescr[] = {
+__code const uint16_t ManufDescr[] = {
   ((uint16_t)USB_DESCR_TYP_STRING << 8) | sizeof(ManufDescr), MANUFACTURER_STR };
 
 // Product String Descriptor (Index 2)
-__code uint16_t ProdDescr[] = {
+__code const uint16_t ProdDescr[] = {
   ((uint16_t)USB_DESCR_TYP_STRING << 8) | sizeof(ProdDescr), PRODUCT_STR };
 
 // Serial String Descriptor (Index 3)
-__code uint16_t SerDescr[] = {
+__code const uint16_t SerDescr[] = {
   ((uint16_t)USB_DESCR_TYP_STRING << 8) | sizeof(SerDescr), SERIAL_STR };
 
 // Interface String Descriptor (Index 4)
-__code uint16_t InterfDescr[] = {
+__code const uint16_t InterfDescr[] = {
   ((uint16_t)USB_DESCR_TYP_STRING << 8) | sizeof(InterfDescr), INTERFACE_STR };
 
 // Config Interface String Descriptor (Index 5)
-__code uint16_t ConfigItfDescr[] = {
+__code const uint16_t ConfigItfDescr[] = {
   ((uint16_t)USB_DESCR_TYP_STRING << 8) | sizeof(ConfigItfDescr), 'P','u','s','h','-','4',' ','c','o','n','f','i','g' };

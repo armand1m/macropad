@@ -6,6 +6,7 @@ a 37-byte key base i*29+11, chip 0x52, UID checksum 0x30, filler byte 0x77, imag
 
   .venv/bin/python3 -I tools/wch_vectors.py
 """
+
 import os
 import random
 
@@ -20,7 +21,7 @@ key, key_base = t.__dict__["__gen_key_values"](0x52, 0x30)
 assert list(key_base) == base
 
 sent = []
-t.cmd_exec = lambda dev, cmd, payload: (sent.append(bytes(payload)) or (0, b"\x00"))
+t.cmd_exec = lambda dev, cmd, payload: sent.append(bytes(payload)) or (0, b"\x00")
 random.randint = lambda a, b: 0x77
 
 
@@ -37,7 +38,11 @@ t.usb.util.find_descriptor = lambda *a, **k: Ep()
 ok, n = t.__dict__["__flash_ops_write_verify"](Dev(), key, bytes(range(61)))
 assert ok and n == 61
 
-rust = lambda bs: "[" + ", ".join("0x%02x" % b for b in bs) + "]"
+
+def rust(bs):
+    return "[" + ", ".join(f"0x{b:02x}" for b in bs) + "]"
+
+
 with open(os.path.join(OUT, "wch_key.txt"), "w") as f:
     f.write(rust(key) + "\n")
 with open(os.path.join(OUT, "wch_payloads.txt"), "w") as f:

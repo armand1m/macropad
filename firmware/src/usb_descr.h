@@ -51,16 +51,16 @@ typedef struct _USB_CFG_DESCR_HID {
 } USB_CFG_DESCR_HID, *PUSB_CFG_DESCR_HID;
 typedef USB_CFG_DESCR_HID __xdata *PXUSB_CFG_DESCR_HID;
 
-extern __code USB_DEV_DESCR DevDescr;
-extern __code USB_CFG_DESCR_HID CfgDescr;
+extern __code const USB_DEV_DESCR DevDescr;
+extern __code const USB_CFG_DESCR_HID CfgDescr;
 
 // ===================================================================================
 // HID Report Descriptors
 // ===================================================================================
-extern __code uint8_t ReportDescr[];
-extern __code uint8_t ReportDescrLen;
-extern __code uint8_t VendorReportDescr[];
-extern __code uint8_t VendorReportDescrLen;
+extern __code const uint8_t ReportDescr[];
+extern __code const uint8_t ReportDescrLen;
+extern __code const uint8_t VendorReportDescr[];
+extern __code const uint8_t VendorReportDescrLen;
 
 #define USB_REPORT_DESCR      ReportDescr
 #define USB_REPORT_DESCR_LEN  ReportDescrLen
@@ -72,12 +72,12 @@ extern __code uint8_t VendorReportDescrLen;
 // ===================================================================================
 // String Descriptors
 // ===================================================================================
-extern __code uint16_t LangDescr[];
-extern __code uint16_t ManufDescr[];
-extern __code uint16_t ProdDescr[];
-extern __code uint16_t SerDescr[];
-extern __code uint16_t InterfDescr[];
-extern __code uint16_t ConfigItfDescr[];
+extern __code const uint16_t LangDescr[];
+extern __code const uint16_t ManufDescr[];
+extern __code const uint16_t ProdDescr[];
+extern __code const uint16_t SerDescr[];
+extern __code const uint16_t InterfDescr[];
+extern __code const uint16_t ConfigItfDescr[];
 
 #define USB_STR_DESCR_i0    (uint8_t*)LangDescr
 #define USB_STR_DESCR_i1    (uint8_t*)ManufDescr

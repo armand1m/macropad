@@ -18,23 +18,23 @@
 __xdata uint8_t store_diag[6];
 
 static __xdata uint16_t cur_seq;
-static __xdata uint8_t  cur_slot = 0xFF;     // 0xFF = nothing saved
+static __xdata uint8_t cur_slot = 0xFF;  // 0xFF = nothing saved
 
-static __code uint8_t *slot_ptr(uint8_t slot) {
-  return (__code uint8_t *)(STORE_FLASH_BASE + (uint16_t)slot * STORE_SLOT_SIZE);
+static __code const uint8_t *slot_ptr(uint8_t slot) {
+  return (__code const uint8_t *)(STORE_FLASH_BASE + (uint16_t)slot * STORE_SLOT_SIZE);
 }
 
-static uint16_t rd16c(__code uint8_t *p) {
+static uint16_t rd16c(__code const uint8_t *p) {
   return (uint16_t)p[0] | ((uint16_t)p[1] << 8);
 }
 
 static uint8_t slot_header_ok(uint8_t slot) {
-  __code uint8_t *p = slot_ptr(slot);
+  __code const uint8_t *p = slot_ptr(slot);
   return (rd16c(p) ^ rd16c(p + 2)) == 0xFFFF;
 }
 
 static uint8_t slot_to_cfg(uint8_t slot) {
-  __code uint8_t *p = slot_ptr(slot) + STORE_SLOT_HEADER;
+  __code const uint8_t *p = slot_ptr(slot) + STORE_SLOT_HEADER;
   uint16_t i;
   for(i = 0; i < BLOB_MAX; i++) cfg[i] = p[i];
   return engine_verify();
@@ -50,7 +50,10 @@ uint8_t store_load(void) {
     for(s = 0; s < STORE_SLOT_COUNT; s++) {
       if(!slot_header_ok(s)) continue;
       seq = rd16c(slot_ptr(s));
-      if(seq < limit && (best == 0xFF || seq > best_seq)) { best = s; best_seq = seq; }
+      if(seq < limit && (best == 0xFF || seq > best_seq)) {
+        best = s;
+        best_seq = seq;
+      }
     }
     if(best == 0xFF) break;
     if(slot_to_cfg(best)) {
@@ -72,8 +75,10 @@ uint16_t store_seq(void) {
 static void flash_unlock(uint8_t on) {
   SAFE_MOD = 0x55;
   SAFE_MOD = 0xAA;
-  if(on) GLOBAL_CFG |= bCODE_WE;
-  else   GLOBAL_CFG &= ~(bCODE_WE | bDATA_WE);
+  if(on)
+    GLOBAL_CFG |= bCODE_WE;
+  else
+    GLOBAL_CFG &= ~(bCODE_WE | bDATA_WE);
   SAFE_MOD = 0x00;
 }
 
@@ -82,8 +87,10 @@ static void flash_unlock(uint8_t on) {
 // following them left every byte pair swapped on a real CH552.)
 static void diag_mismatch(uint16_t addr, uint8_t expected, uint8_t actual) {
   store_diag[0] = SAVE_MISMATCH;
-  store_diag[2] = (uint8_t)addr; store_diag[3] = (uint8_t)(addr >> 8);
-  store_diag[4] = expected; store_diag[5] = actual;
+  store_diag[2] = (uint8_t)addr;
+  store_diag[3] = (uint8_t)(addr >> 8);
+  store_diag[4] = expected;
+  store_diag[5] = actual;
 }
 
 static uint8_t flash_word(uint16_t addr, uint8_t a, uint8_t b) {
@@ -91,19 +98,21 @@ static uint8_t flash_word(uint16_t addr, uint8_t a, uint8_t b) {
   ROM_ADDR_H = (uint8_t)(addr >> 8);
   ROM_DATA_L = a;
   ROM_DATA_H = b;
-  ROM_CTRL = ROM_CMD_WRITE;                  // CPU stalls until done
+  ROM_CTRL = ROM_CMD_WRITE;                       // CPU stalls until done
   store_diag[1] = ROM_STATUS;
-  if((ROM_STATUS ^ bROM_ADDR_OK) == 0) return 1;   // address valid, no command error
+  if((ROM_STATUS ^ bROM_ADDR_OK) == 0) return 1;  // address valid, no command error
   store_diag[0] = SAVE_REFUSED;
-  store_diag[2] = (uint8_t)addr; store_diag[3] = (uint8_t)(addr >> 8);
-  store_diag[4] = a; store_diag[5] = b;
+  store_diag[2] = (uint8_t)addr;
+  store_diag[3] = (uint8_t)(addr >> 8);
+  store_diag[4] = a;
+  store_diag[5] = b;
   return 0;
 }
 
 uint8_t store_save(void) {
   uint16_t len = engine_blob_len(), i, base, seq;
   uint8_t slot, ok = 1;
-  __code uint8_t *p;
+  __code const uint8_t *p;
 
   // unchanged since the last save? don't spend a flash cycle
   store_diag[0] = SAVE_OK;
@@ -127,8 +136,14 @@ uint8_t store_save(void) {
 
   // verify by reading back through the code address space
   p = slot_ptr(slot);
-  if(ok && p[0] != (uint8_t)seq) { diag_mismatch(base, (uint8_t)seq, p[0]); ok = 0; }
-  if(ok && !slot_header_ok(slot)) { diag_mismatch(base + 2, (uint8_t)~seq, p[2]); ok = 0; }
+  if(ok && p[0] != (uint8_t)seq) {
+    diag_mismatch(base, (uint8_t)seq, p[0]);
+    ok = 0;
+  }
+  if(ok && !slot_header_ok(slot)) {
+    diag_mismatch(base + 2, (uint8_t)~seq, p[2]);
+    ok = 0;
+  }
   for(i = 0; ok && i < len; i++)
     if(p[STORE_SLOT_HEADER + i] != cfg[i]) {
       diag_mismatch(base + STORE_SLOT_HEADER + i, cfg[i], p[STORE_SLOT_HEADER + i]);

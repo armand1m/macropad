@@ -152,8 +152,16 @@ impl<'a> Parser<'a> {
 
     fn unexpected(&self, expected: &str) -> Diag {
         match self.peek() {
-            Some(t) => Diag::new(self.span(), format!("expected {expected}, found {}", t.describe()), format!("expected {expected}")),
-            None => Diag::new(self.end..self.end, format!("expected {expected}, found the end of the file"), format!("expected {expected}")),
+            Some(t) => Diag::new(
+                self.span(),
+                format!("expected {expected}, found {}", t.describe()),
+                format!("expected {expected}"),
+            ),
+            None => Diag::new(
+                self.end..self.end,
+                format!("expected {expected}, found the end of the file"),
+                format!("expected {expected}"),
+            ),
         }
     }
 
@@ -251,7 +259,11 @@ impl<'a> Parser<'a> {
                 Ok(())
             }
             w => {
-                let mut d = Diag::new(word.span, format!("unknown section `{w}`"), "expected `device`, `palette`, `layer` or `combo`");
+                let mut d = Diag::new(
+                    word.span,
+                    format!("unknown section `{w}`"),
+                    "expected `device`, `palette`, `layer` or `combo`",
+                );
                 if let Some(s) = crate::names::suggest(w, ITEMS.iter().copied()) {
                     d = d.help(format!("did you mean `{s}`?"));
                 }
@@ -390,7 +402,11 @@ impl<'a> Parser<'a> {
         let k = self.ident("a key: `k1`, `k2`, `k3` or `k4`")?;
         match key_index(&k.v) {
             Some(i) => Ok(Spanned { v: i, span: k.span }),
-            None => Err(Diag::new(k.span, format!("expected a key, found `{}`", k.v), "keys are `k1` to `k4`, left to right")),
+            None => Err(Diag::new(
+                k.span,
+                format!("expected a key, found `{}`", k.v),
+                "keys are `k1` to `k4`, left to right",
+            )),
         }
     }
 
@@ -403,8 +419,12 @@ impl<'a> Parser<'a> {
             Some(Tok::Ident(s)) if key_index(s).is_some() => {}
             None => {}
             Some(t) => {
-                return Err(Diag::new(self.span(), format!("unexpected {} after k{}'s action", t.describe(), k.v + 1), "each key takes one action")
-                    .help("put several actions in `{ ... }` to make a macro"))
+                return Err(Diag::new(
+                    self.span(),
+                    format!("unexpected {} after k{}'s action", t.describe(), k.v + 1),
+                    "each key takes one action",
+                )
+                .help("put several actions in `{ ... }` to make a macro"))
             }
         }
         Ok((k, b))
@@ -465,7 +485,9 @@ impl<'a> Parser<'a> {
     }
 
     fn action_inner(&mut self) -> P<Action> {
-        if self.at_sym('{') || (self.at_word("macro") && self.toks.get(self.pos + 1).map(|t| &t.0) == Some(&Tok::Sym('{'))) {
+        if self.at_sym('{')
+            || (self.at_word("macro") && self.toks.get(self.pos + 1).map(|t| &t.0) == Some(&Tok::Sym('{')))
+        {
             if self.at_word("macro") {
                 self.bump();
             }
@@ -514,7 +536,11 @@ impl<'a> Parser<'a> {
                     }
                     "scroll" => MouseAction::Scroll(self.plain_int("a scroll amount (positive scrolls up)")?),
                     w => {
-                        return Err(Diag::new(what.span, format!("unknown mouse action `{w}`"), "expected `click`, `down`, `up`, `move` or `scroll`"))
+                        return Err(Diag::new(
+                            what.span,
+                            format!("unknown mouse action `{w}`"),
+                            "expected `click`, `down`, `up`, `move` or `scroll`",
+                        ))
                     }
                 }))
             }
@@ -542,7 +568,11 @@ impl<'a> Parser<'a> {
                     "toggle" => LayerAction::Toggle,
                     "while" => LayerAction::While,
                     w => {
-                        return Err(Diag::new(op.span, format!("unknown layer action `{w}`"), "expected `next`, `prev`, `to`, `toggle` or `while`"))
+                        return Err(Diag::new(
+                            op.span,
+                            format!("unknown layer action `{w}`"),
+                            "expected `next`, `prev`, `to`, `toggle` or `while`",
+                        ))
                     }
                 };
                 let target = match la {

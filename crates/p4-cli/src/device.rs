@@ -34,9 +34,7 @@ impl Device {
         let api = HidApi::new().context("initialising hidapi")?;
         let info = api
             .device_list()
-            .find(|d| {
-                d.vendor_id() == VID && d.product_id() == PID && d.usage_page() == proto::USAGE_PAGE
-            })
+            .find(|d| d.vendor_id() == VID && d.product_id() == PID && d.usage_page() == proto::USAGE_PAGE)
             .ok_or_else(|| {
                 anyhow!(
                     "no Push-4 running the engine firmware found (looking for {VID:04x}:{PID:04x}, \
@@ -55,7 +53,9 @@ impl Device {
             proto::ST_OK => Ok(data),
             proto::ST_BAD_CMD => bail!("device rejected command {cmd:#04x}"),
             proto::ST_RANGE => bail!("command {cmd:#04x}: offset or length out of range"),
-            proto::ST_CRC => bail!("the device rejected the config (CRC/header check failed); it went back to the saved one"),
+            proto::ST_CRC => {
+                bail!("the device rejected the config (CRC/header check failed); it went back to the saved one")
+            }
             proto::ST_FLASH => bail!("writing flash failed (read-back mismatch)"),
             s => bail!("unknown status {s:#04x}"),
         }

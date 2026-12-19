@@ -7,7 +7,7 @@
 
 uint16_t SetupLen;
 uint8_t  SetupReq, UsbConfig;
-__code uint8_t *pDescr;
+__code const uint8_t *pDescr;
 
 // ===================================================================================
 // Fast Copy Function

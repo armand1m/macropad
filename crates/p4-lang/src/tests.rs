@@ -55,7 +55,11 @@ fn generated_c_files_are_up_to_date() {
 fn shortcuts_combine_modifiers() {
     assert_eq!(
         key("k1 ctrl+cmd+q", 0),
-        Binding::Simple { press: vec![Op::KeyDown { mods: 0x09, usage: 0x14 }], release: vec![Op::KeyUp { mods: 0x09, usage: 0x14 }], repeat_ticks: 0 }
+        Binding::Simple {
+            press: vec![Op::KeyDown { mods: 0x09, usage: 0x14 }],
+            release: vec![Op::KeyUp { mods: 0x09, usage: 0x14 }],
+            repeat_ticks: 0
+        }
     );
     let Binding::Simple { press, .. } = key("k1 cmd+shift+4", 0) else { panic!() };
     assert_eq!(press, vec![Op::KeyDown { mods: 0x0A, usage: 0x21 }]);
@@ -65,7 +69,11 @@ fn shortcuts_combine_modifiers() {
 
 #[test]
 fn macros_tap_keys_and_split_long_waits() {
-    let Binding::Simple { press, release, .. } = key("k1 { cmd+a  wait 2s  media mute  mouse click right  type \"ok\\n\" }", 0) else { panic!() };
+    let Binding::Simple { press, release, .. } =
+        key("k1 { cmd+a  wait 2s  media mute  mouse click right  type \"ok\\n\" }", 0)
+    else {
+        panic!()
+    };
     assert_eq!(
         press,
         vec![
@@ -85,7 +93,8 @@ fn macros_tap_keys_and_split_long_waits() {
 
 #[test]
 fn layer_actions_resolve_names() {
-    let cfg = compile(&layer_src("k1 layer while other\nk2 layer to other\nk3 layer toggle main\nk4 layer prev")).unwrap();
+    let cfg =
+        compile(&layer_src("k1 layer while other\nk2 layer to other\nk3 layer toggle main\nk4 layer prev")).unwrap();
     let k = &cfg.layers[0].keys;
     assert_eq!(
         k[0],
@@ -95,9 +104,15 @@ fn layer_actions_resolve_names() {
             repeat_ticks: 0
         })
     );
-    assert!(matches!(&k[1], Some(Binding::Simple { press, .. }) if press == &vec![Op::Layer { op: layer_op::TO, layer: 1 }]));
-    assert!(matches!(&k[2], Some(Binding::Simple { press, .. }) if press == &vec![Op::Layer { op: layer_op::TOGGLE, layer: 0 }]));
-    assert!(matches!(&k[3], Some(Binding::Simple { press, .. }) if press == &vec![Op::Layer { op: layer_op::PREV, layer: 0 }]));
+    assert!(
+        matches!(&k[1], Some(Binding::Simple { press, .. }) if press == &vec![Op::Layer { op: layer_op::TO, layer: 1 }])
+    );
+    assert!(
+        matches!(&k[2], Some(Binding::Simple { press, .. }) if press == &vec![Op::Layer { op: layer_op::TOGGLE, layer: 0 }])
+    );
+    assert!(
+        matches!(&k[3], Some(Binding::Simple { press, .. }) if press == &vec![Op::Layer { op: layer_op::PREV, layer: 0 }])
+    );
 }
 
 #[test]

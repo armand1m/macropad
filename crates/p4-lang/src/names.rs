@@ -18,13 +18,39 @@ pub fn modifier(name: &str) -> Option<u8> {
 
 /// Named keys with their HID keyboard usage.
 const KEYS: &[(&str, u8)] = &[
-    ("enter", 0x28), ("return", 0x28), ("esc", 0x29), ("escape", 0x29), ("backspace", 0x2A),
-    ("tab", 0x2B), ("space", 0x2C), ("minus", 0x2D), ("equal", 0x2E), ("lbracket", 0x2F),
-    ("rbracket", 0x30), ("backslash", 0x31), ("semicolon", 0x33), ("quote", 0x34),
-    ("grave", 0x35), ("comma", 0x36), ("period", 0x37), ("dot", 0x37), ("slash", 0x38),
-    ("capslock", 0x39), ("printscreen", 0x46), ("scrolllock", 0x47), ("pause", 0x48),
-    ("insert", 0x49), ("home", 0x4A), ("pageup", 0x4B), ("delete", 0x4C), ("end", 0x4D),
-    ("pagedown", 0x4E), ("right", 0x4F), ("left", 0x50), ("down", 0x51), ("up", 0x52),
+    ("enter", 0x28),
+    ("return", 0x28),
+    ("esc", 0x29),
+    ("escape", 0x29),
+    ("backspace", 0x2A),
+    ("tab", 0x2B),
+    ("space", 0x2C),
+    ("minus", 0x2D),
+    ("equal", 0x2E),
+    ("lbracket", 0x2F),
+    ("rbracket", 0x30),
+    ("backslash", 0x31),
+    ("semicolon", 0x33),
+    ("quote", 0x34),
+    ("grave", 0x35),
+    ("comma", 0x36),
+    ("period", 0x37),
+    ("dot", 0x37),
+    ("slash", 0x38),
+    ("capslock", 0x39),
+    ("printscreen", 0x46),
+    ("scrolllock", 0x47),
+    ("pause", 0x48),
+    ("insert", 0x49),
+    ("home", 0x4A),
+    ("pageup", 0x4B),
+    ("delete", 0x4C),
+    ("end", 0x4D),
+    ("pagedown", 0x4E),
+    ("right", 0x4F),
+    ("left", 0x50),
+    ("down", 0x51),
+    ("up", 0x52),
 ];
 
 pub fn key(name: &str) -> Option<u8> {
@@ -47,10 +73,21 @@ pub fn key(name: &str) -> Option<u8> {
 
 /// Consumer-page usages for `media NAME`.
 pub const MEDIA: &[(&str, u16)] = &[
-    ("play_pause", 0xCD), ("play", 0xCD), ("pause", 0xCD), ("next", 0xB5), ("prev", 0xB6),
-    ("previous", 0xB6), ("stop", 0xB7), ("eject", 0xB8), ("fast_forward", 0xB3),
-    ("rewind", 0xB4), ("mute", 0xE2), ("volume_up", 0xE9), ("volume_down", 0xEA),
-    ("brightness_up", 0x6F), ("brightness_down", 0x70),
+    ("play_pause", 0xCD),
+    ("play", 0xCD),
+    ("pause", 0xCD),
+    ("next", 0xB5),
+    ("prev", 0xB6),
+    ("previous", 0xB6),
+    ("stop", 0xB7),
+    ("eject", 0xB8),
+    ("fast_forward", 0xB3),
+    ("rewind", 0xB4),
+    ("mute", 0xE2),
+    ("volume_up", 0xE9),
+    ("volume_down", 0xEA),
+    ("brightness_up", 0x6F),
+    ("brightness_down", 0x70),
 ];
 
 pub fn media(name: &str) -> Option<u16> {
@@ -87,11 +124,11 @@ pub fn shortcut_hint(word: &str) -> Option<&'static str> {
 fn distance(a: &str, b: &str) -> usize {
     let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
     let mut d = vec![vec![0usize; b.len() + 1]; a.len() + 1];
-    for i in 0..=a.len() {
-        d[i][0] = i;
+    for (i, row) in d.iter_mut().enumerate() {
+        row[0] = i;
     }
-    for j in 0..=b.len() {
-        d[0][j] = j;
+    for (j, cell) in d[0].iter_mut().enumerate() {
+        *cell = j;
     }
     for i in 1..=a.len() {
         for j in 1..=b.len() {
@@ -131,8 +168,14 @@ pub fn key_name(usage: u8) -> Option<String> {
 /// A modifier byte and key as `.p4` writes them, e.g. `ctrl+cmd+q`.
 pub fn shortcut_name(mods: u8, usage: u8) -> String {
     const ORDER: [(u8, &str); 8] = [
-        (mods::CTRL, "ctrl"), (mods::ALT, "alt"), (mods::SHIFT, "shift"), (mods::GUI, "cmd"),
-        (mods::RCTRL, "rctrl"), (mods::RALT, "ralt"), (mods::RSHIFT, "rshift"), (mods::RGUI, "rcmd"),
+        (mods::CTRL, "ctrl"),
+        (mods::ALT, "alt"),
+        (mods::SHIFT, "shift"),
+        (mods::GUI, "cmd"),
+        (mods::RCTRL, "rctrl"),
+        (mods::RALT, "ralt"),
+        (mods::RSHIFT, "rshift"),
+        (mods::RGUI, "rcmd"),
     ];
     let mut parts: Vec<String> = ORDER.iter().filter(|(b, _)| mods & b != 0).map(|(_, n)| n.to_string()).collect();
     if usage != 0 {

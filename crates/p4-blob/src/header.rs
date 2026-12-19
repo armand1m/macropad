@@ -177,4 +177,3 @@ pub fn c_blob(name: &str, comment: &str, cfg: &Config) -> Result<String, BlobErr
     writeln!(o, "CODE const uint16_t {name}_len = {};", blob.len()).unwrap();
     Ok(o)
 }
-
