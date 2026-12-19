@@ -15,7 +15,7 @@
 #define MB_PENDING 1  // command waiting for proto_poll()
 
 #define FW_VERSION_MAJOR 0
-#define FW_VERSION_MINOR 2
+#define FW_VERSION_MINOR 3
 
 extern __code const uint8_t default_blob[];
 extern __code const uint16_t default_blob_len;

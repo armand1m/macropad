@@ -108,6 +108,10 @@ void USB_EP0_SETUP(void) {
         break;
 
       case USB_GET_INTERFACE:
+        EP0_buffer[0] = 0;                        // every interface has only setting 0
+        len = SetupLen ? 1 : 0;
+        break;
+
       case USB_SET_INTERFACE:
         len = 0;
         break;
@@ -122,11 +126,8 @@ void USB_EP0_SETUP(void) {
         len = 0;
         switch(USB_setupBuf->wIndexL) {
           case 0x81: UEP1_CTRL = UEP1_CTRL & ~(bUEP_T_TOG | MASK_UEP_T_RES) | res; break;
+          case 0x82: UEP2_CTRL = UEP2_CTRL & ~(bUEP_T_TOG | MASK_UEP_T_RES) | res; break;
           case 0x83: UEP3_CTRL = UEP3_CTRL & ~(bUEP_T_TOG | MASK_UEP_T_RES) | res; break;
-          case 0x02:
-            UEP2_CTRL = UEP2_CTRL & ~(bUEP_R_TOG | MASK_UEP_R_RES)
-                      | (res == UEP_T_RES_STALL ? UEP_R_RES_STALL : UEP_R_RES_ACK);
-            break;
           default: len = 0xFF;                    // unsupported endpoint
         }
         break;

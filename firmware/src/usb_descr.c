@@ -139,7 +139,7 @@ __code const USB_CFG_DESCR_HID CfgDescr = {
     .bLength            = sizeof(USB_CFG_DESCR),  // size of the descriptor in bytes
     .bDescriptorType    = USB_DESCR_TYP_CONFIG,   // configuration descriptor: 0x02
     .wTotalLength       = sizeof(CfgDescr),       // total length in bytes
-    .bNumInterfaces     = 2,                      // keyboard/media/mouse + config
+    .bNumInterfaces     = 4,                      // keyboard/media/mouse, config, MIDI (2)
     .bConfigurationValue= 1,                      // value to select this configuration
     .iConfiguration     = 0,                      // no configuration string descriptor
     .bmAttributes       = 0x80,                   // attributes = bus powered, no wakeup
@@ -152,7 +152,7 @@ __code const USB_CFG_DESCR_HID CfgDescr = {
     .bDescriptorType    = USB_DESCR_TYP_INTERF,   // interface descriptor: 0x04
     .bInterfaceNumber   = 0,                      // number of this interface: 0
     .bAlternateSetting  = 0,                      // value used to select alternative setting
-    .bNumEndpoints      = 2,                      // number of endpoints used: 2
+    .bNumEndpoints      = 1,                      // EP1 IN; LED output reports come on EP0
     .bInterfaceClass    = USB_DEV_CLASS_HID,      // interface class: HID (0x03)
     .bInterfaceSubClass = 1,                      // boot interface
     .bInterfaceProtocol = 1,                      // keyboard
@@ -178,16 +178,6 @@ __code const USB_CFG_DESCR_HID CfgDescr = {
     .bmAttributes       = USB_ENDP_TYPE_INTER,    // transfer type: interrupt (0x03)
     .wMaxPacketSize     = EP1_SIZE,               // max packet size
     .bInterval          = 1                       // polling intervall in ms
-  },
-
-  // Endpoint Descriptor: Endpoint 2 (OUT, Interrupt)
-  .ep2OUT = {
-    .bLength            = sizeof(USB_ENDP_DESCR), // size of the descriptor in bytes: 7
-    .bDescriptorType    = USB_DESCR_TYP_ENDP,     // endpoint descriptor: 0x05
-    .bEndpointAddress   = USB_ENDP_ADDR_EP2_OUT,  // endpoint: 1, direction: OUT (0x02)
-    .bmAttributes       = USB_ENDP_TYPE_INTER,    // transfer type: interrupt (0x03)
-    .wMaxPacketSize     = EP2_SIZE,               // max packet size
-    .bInterval          = 10                      // polling intervall in ms
   },
 
   // Interface 1: vendor-defined HID used only for the config protocol (feature reports
@@ -222,6 +212,28 @@ __code const USB_CFG_DESCR_HID CfgDescr = {
     .bmAttributes       = USB_ENDP_TYPE_INTER,
     .wMaxPacketSize     = EP3_SIZE,
     .bInterval          = 100
+  },
+
+  // Interfaces 2 and 3: a USB-MIDI 1.0 function that only sends (device -> host). The
+  // keys are an external MIDI IN jack wired to an embedded MIDI OUT jack, which the
+  // host reads from bulk IN endpoint 2 as 4-byte USB-MIDI event packets.
+  .midi = {
+    // Audio Control interface: no endpoints, required to own the MIDI Streaming one
+    9, USB_DESCR_TYP_INTERF, MIDI_ITF_AC, 0, 0, USB_DEV_CLASS_AUDIO, 0x01, 0, 0,
+    // class-specific AC header: ADC 1.0, 9 bytes, 1 streaming interface
+    9, USB_DESCR_TYP_CS_INTF, 0x01, 0x00, 0x01, 9, 0, 1, MIDI_ITF_MS,
+    // MIDI Streaming interface: 1 endpoint
+    9, USB_DESCR_TYP_INTERF, MIDI_ITF_MS, 0, 1, USB_DEV_CLASS_AUDIO, 0x03, 0, 0,
+    // class-specific MS header: MSC 1.0, 36 bytes of MS descriptors (header to CS endpoint)
+    7, USB_DESCR_TYP_CS_INTF, 0x01, 0x00, 0x01, 36, 0,
+    // MIDI IN jack, external, ID 1: the keys
+    6, USB_DESCR_TYP_CS_INTF, 0x02, 0x02, 1, 0,
+    // MIDI OUT jack, embedded, ID 2: 1 input pin, fed by jack 1 pin 1
+    9, USB_DESCR_TYP_CS_INTF, 0x03, 0x01, 2, 1, 1, 1, 0,
+    // endpoint 2 IN, bulk, EP2_SIZE bytes (audio endpoint form: 9 bytes)
+    9, USB_DESCR_TYP_ENDP, USB_ENDP_ADDR_EP2_IN, USB_ENDP_TYPE_BULK, EP2_SIZE, 0, 0, 0, 0,
+    // class-specific MS bulk endpoint: 1 embedded jack, ID 2
+    5, USB_DESCR_TYP_CS_ENDP, 0x01, 1, 2
   }
 };
 

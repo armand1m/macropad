@@ -17,6 +17,10 @@ Each check guards a bug that only showed on the real chip:
    never saw it leave. Checked: hal_bootloader turns USB off and waits >= 50 ms before
    reaching the bootloader.
 4. Budgets: stack headroom, code and xRAM size.
+5. USB descriptors (read from the image): the configuration descriptor is well formed,
+   its interfaces and endpoints are the ones the firmware sets up, and the USB-MIDI
+   function's class-specific lengths add up. A descriptor a host rejects means a board
+   that doesn't enumerate, and fixing it costs a flash write.
 """
 
 import os
@@ -240,8 +244,71 @@ def check_budgets():
     )
 
 
+# ---- 5. USB descriptors ----------------------------------------------------------------
+def image():
+    """The code image as a bytearray, from the Intel HEX file."""
+    mem = bytearray(0x3000)
+    for line in open(IHX):
+        n, addr, kind = int(line[1:3], 16), int(line[3:7], 16), int(line[7:9], 16)
+        if kind == 0:
+            mem[addr : addr + n] = bytes.fromhex(line[9 : 9 + 2 * n])
+    return mem
+
+
+def check_descriptors():
+    mem = image()
+    cfg = sym("_CfgDescr")
+    total = mem[cfg + 2] | mem[cfg + 3] << 8
+    d = mem[cfg : cfg + total]
+    descs, i = [], 0
+    while i < total and d[i] >= 2:
+        descs.append(bytes(d[i : i + d[i]]))
+        i += d[i]
+    check("configuration descriptor lengths add up to wTotalLength", i == total, f"{i} != {total}")
+    itfs = [x for x in descs if x[1] == 4]
+    eps = {x[2]: x for x in descs if x[1] == 5}
+    check(
+        "bNumInterfaces matches the interface descriptors",
+        d[4] == len(itfs) and [x[2] for x in itfs] == list(range(len(itfs))),
+        f"bNumInterfaces {d[4]}, interfaces {[x[2] for x in itfs]}",
+    )
+    eps_of = []
+    for x in descs:
+        if x[1] == 4:
+            eps_of.append([x[4], 0])
+        elif x[1] == 5:
+            eps_of[-1][1] += 1
+    check(
+        "each interface declares the endpoints that follow it",
+        all(want == got for want, got in eps_of),
+        str(eps_of),
+    )
+    check(
+        "endpoints: 0x81 interrupt (HID), 0x82 bulk (MIDI), 0x83 interrupt (config)",
+        {a: e[3] for a, e in eps.items()} == {0x81: 3, 0x82: 2, 0x83: 3},
+        str({hex(a): e[3] for a, e in eps.items()}),
+    )
+    ms = [i for i, x in enumerate(descs) if x[1] == 4 and x[5:7] == bytes([1, 3])]
+    ac = [x for x in descs if x[1] == 0x24 and x[2] == 1 and len(x) == 9]
+    ok = len(ms) == 1 and len(ac) == 1
+    if ok:
+        start = ms[0] + 1
+        hdr = descs[start]
+        ms_total = sum(len(x) for x in descs[start:])
+        ok = hdr[1] == 0x24 and (hdr[5] | hdr[6] << 8) == ms_total and ac[0][8] == itfs[-1][2]
+        jacks = {x[4]: x for x in descs[start:] if x[1] == 0x24 and x[2] in (2, 3)}
+        cs_ep = descs[-1]
+        ok = (
+            ok
+            and cs_ep[1] == 0x25
+            and all(j in jacks and jacks[j][2] == 3 for j in cs_ep[4 : 4 + cs_ep[3]])
+        )
+    check("USB-MIDI: AC header names the MS interface, MS lengths add up, endpoint jack exists", ok)
+
+
 check_interrupts()
 check_simulation()
 check_budgets()
+check_descriptors()
 print("all passed" if not failures else f"FAILED: {len(failures)}")
 sys.exit(1 if failures else 0)

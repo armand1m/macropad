@@ -1,6 +1,7 @@
 // ===================================================================================
-// USB HID: interface 0 (keyboard / consumer / mouse reports on EP1, keyboard LEDs on
-// EP2) and interface 1 (config protocol via feature reports on EP0, see proto.c).
+// USB HID: interface 0 (keyboard / consumer / mouse reports on EP1; keyboard LED
+// reports arrive on EP0 and are ignored) and interface 1 (config protocol via feature
+// reports on EP0, see proto.c). EP2 is the USB-MIDI bulk IN endpoint (interface 3).
 // Based on wagiminator's CH55x HID functions.
 // ===================================================================================
 
@@ -12,6 +13,7 @@
 #include "proto.h"
 
 volatile __bit HID_EP1_writeBusyFlag = 0;
+volatile __bit MIDI_busy = 0;                               // EP2 armed, host hasn't read it
 
 // 0 = no data stage pending, 1 = SET_REPORT for the config interface, 2 = other (ignored)
 static volatile uint8_t setReportTarget = 0;
@@ -47,17 +49,18 @@ void HID_setup(void) {
   UEP2_DMA   = EP2_ADDR;
   UEP3_DMA   = EP3_ADDR;
   UEP1_CTRL  = bUEP_AUTO_TOG | UEP_T_RES_NAK;
-  UEP2_CTRL  = bUEP_AUTO_TOG | UEP_R_RES_ACK;
+  UEP2_CTRL  = bUEP_AUTO_TOG | UEP_T_RES_NAK;
   UEP3_CTRL  = bUEP_AUTO_TOG | UEP_T_RES_NAK;
   UEP4_1_MOD = bUEP1_TX_EN;
-  UEP2_3_MOD = bUEP2_RX_EN | bUEP3_TX_EN;
+  UEP2_3_MOD = bUEP2_TX_EN | bUEP3_TX_EN;
 }
 
 void HID_reset(void) {
   UEP1_CTRL = bUEP_AUTO_TOG | UEP_T_RES_NAK;
-  UEP2_CTRL = bUEP_AUTO_TOG | UEP_R_RES_ACK;
+  UEP2_CTRL = bUEP_AUTO_TOG | UEP_T_RES_NAK;
   UEP3_CTRL = bUEP_AUTO_TOG | UEP_T_RES_NAK;
   HID_EP1_writeBusyFlag = 0;
+  MIDI_busy = 0;
   setReportTarget = 0;
 }
 
@@ -67,8 +70,10 @@ void HID_EP1_IN(void) {
   HID_EP1_writeBusyFlag = 0;
 }
 
-void HID_EP2_OUT(void) {
-  // keyboard LED report: not used
+void MIDI_EP2_IN(void) {
+  UEP2_T_LEN = 0;
+  UEP2_CTRL = UEP2_CTRL & ~MASK_UEP_T_RES | UEP_T_RES_NAK;
+  MIDI_busy = 0;
 }
 
 void HID_EP3_IN(void) {

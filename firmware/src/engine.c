@@ -6,7 +6,8 @@
 //
 //   keys     per-key state machine: simple / tap-hold / combo, repeat while held
 //   tasks    byte-code programs run cooperatively, yielding after each HID change
-//   hid      keyboard (refcounted modifiers), consumer and mouse state -> reports
+//   hid      keyboard (refcounted modifiers), consumer and mouse state -> reports;
+//            MIDI messages go straight to the HAL
 //   leds     idle effect per layer + press effect per key, global brightness cap
 //
 // Written for the 8051: state lives in structs reached through one pointer, the
@@ -276,7 +277,7 @@ static void task_copy(uint8_t i, uint8_t back) {
 }
 
 // Bytes in each opcode, to step past it once it has run. TYPE is variable (type_next).
-static CODE const uint8_t op_len[] = { 1, 3, 3, 3, 3, 1, 2, 2, 3, 2, 2, 0, 3, 1 };
+static CODE const uint8_t op_len[] = { 1, 3, 3, 3, 3, 1, 2, 2, 3, 2, 2, 0, 3, 1, 4 };
 
 // Run the task in `cur` until it yields: after a WAIT, after anything that changes a HID
 // report (so every state reaches the host), or at END.
@@ -328,6 +329,7 @@ static void task_run(void) {
         pc = type_next(p, pc);                       // unmappable char: skip
         continue;
       case OP_LAYER:      layer_op(p[1], p[2]); pc += 3; continue;
+      case OP_MIDI:        hal_midi(p[1], p[2], p[3]); break;
       case OP_BOOTLOADER:
         hid_release_all();
         hal_bootloader();

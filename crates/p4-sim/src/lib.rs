@@ -1,6 +1,6 @@
 //! The Push-4 engine (firmware/src/engine.c) compiled for the host.
 //!
-//! The engine only touches hardware through the five `hal_*` hooks in firmware/src/hal.h;
+//! The engine only touches hardware through the six `hal_*` hooks in firmware/src/hal.h;
 //! here they're Rust functions that record what the host would receive and what the
 //! LEDs would show. The engine keeps its state in C globals, so one [`Sim`] exists at a
 //! time: creating a second waits for the first to be dropped.
@@ -34,6 +34,13 @@ pub enum Report {
         dx: i8,
         dy: i8,
         wheel: i8,
+    },
+    /// A MIDI channel message on the USB-MIDI interface: status (kind | channel) and its
+    /// data bytes (the second is 0 for one-byte messages such as program change).
+    Midi {
+        status: u8,
+        data1: u8,
+        data2: u8,
     },
     /// The engine asked to reboot into the USB bootloader.
     Bootloader,
@@ -75,6 +82,11 @@ extern "C" fn hal_send_consumer(usage: u16) {
 #[no_mangle]
 extern "C" fn hal_send_mouse(buttons: u8, dx: i8, dy: i8, wheel: i8) {
     hal().reports.push(Report::Mouse { buttons, dx, dy, wheel });
+}
+
+#[no_mangle]
+extern "C" fn hal_midi(status: u8, data1: u8, data2: u8) {
+    hal().reports.push(Report::Midi { status, data1, data2 });
 }
 
 #[no_mangle]

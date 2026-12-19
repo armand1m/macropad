@@ -78,6 +78,36 @@ void hal_send_mouse(uint8_t buttons, int8_t dx, int8_t dy, int8_t wheel) {
   HID_send(5);
 }
 
+// MIDI: the messages of one tick are queued as USB-MIDI event packets straight into EP2's
+// buffer, and midi_flush() sends them as one packet after the tick. While the host hasn't
+// read the last packet, new messages are dropped; a packet nobody reads in 100 ms (no
+// MIDI app open) is discarded rather than arriving late as a stuck note.
+static __xdata uint8_t midi_len, midi_stale;
+
+void hal_midi(uint8_t status, uint8_t data1, uint8_t data2) {
+  __xdata uint8_t *e = &EP2_buffer[midi_len];
+  if(MIDI_busy || midi_len >= EP2_SIZE) return;
+  e[0] = status >> 4;  // cable 0, code index = the channel message kind
+  e[1] = status;
+  e[2] = data1;
+  e[3] = data2;
+  midi_len += 4;
+}
+
+static void midi_flush(void) {
+  if(MIDI_busy) {
+    if(++midi_stale < 20) return;
+    UEP2_CTRL = UEP2_CTRL & ~MASK_UEP_T_RES | UEP_T_RES_NAK;  // nobody's reading: discard
+    MIDI_busy = 0;
+  }
+  midi_stale = 0;
+  if(!midi_len) return;
+  UEP2_T_LEN = midi_len;
+  midi_len = 0;
+  MIDI_busy = 1;
+  UEP2_CTRL = UEP2_CTRL & ~MASK_UEP_T_RES | UEP_T_RES_ACK;
+}
+
 void hal_leds(__xdata uint8_t *rgb) {
   NEO_show(rgb);
 }
@@ -142,6 +172,7 @@ void main(void) {
 
     proto_poll();
     engine_tick(stable);
+    midi_flush();
 
     if(boot_countdown && !--boot_countdown) hal_bootloader();
   }
