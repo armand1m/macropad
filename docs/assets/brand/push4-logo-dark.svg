@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="220" viewBox="0 0 660 220" role="img" aria-labelledby="title desc">
+  <title id="title">Push-4</title>
+  <desc id="desc">A four-key macropad with colored LEDs, next to the words Push-4 and the tagline: Four keys. One small language.</desc>
+  <defs>
+    <linearGradient id="board" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#333a50"/>
+      <stop offset="0.55" stop-color="#1b1f2c"/>
+      <stop offset="1" stop-color="#10121a"/>
+    </linearGradient>
+    <linearGradient id="key" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#5a647f"/>
+      <stop offset="0.55" stop-color="#30374b"/>
+      <stop offset="1" stop-color="#222738"/>
+    </linearGradient>
+    <linearGradient id="usb" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#eef1f6"/>
+      <stop offset="1" stop-color="#858c99"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="180%">
+      <feDropShadow dx="0" dy="12" stdDeviation="12" flood-color="#000000" flood-opacity="0.5"/>
+    </filter>
+    <filter id="led-blue" x="-150%" y="-150%" width="400%" height="400%">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="led-gold" x="-150%" y="-150%" width="400%" height="400%">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="led-teal" x="-150%" y="-150%" width="400%" height="400%">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="led-pink" x="-150%" y="-150%" width="400%" height="400%">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <!-- Icon: a four-key Push-4 board -->
+  <g filter="url(#shadow)">
+    <rect x="28" y="30" width="172" height="172" rx="36" fill="url(#board)"/>
+    <rect x="29" y="31" width="170" height="170" rx="35" fill="none" stroke="#ffffff" stroke-opacity="0.2" stroke-width="2"/>
+  </g>
+  <rect x="88" y="20" width="52" height="17" rx="6" fill="url(#usb)" stroke="#000000" stroke-opacity="0.2"/>
+  <rect x="97" y="25" width="34" height="7" rx="3" fill="#15171d"/>
+
+  <text x="114" y="73" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace" font-size="8.5" font-weight="600" letter-spacing="1.1" fill="#a5adc1">CH552G · 16 MHz</text>
+
+  <g filter="url(#led-blue)"><rect x="54" y="86" width="9" height="9" rx="3" fill="#58c4dd"/></g>
+  <g filter="url(#led-gold)"><rect x="85" y="86" width="9" height="9" rx="3" fill="#f4d35e"/></g>
+  <g filter="url(#led-teal)"><rect x="134" y="86" width="9" height="9" rx="3" fill="#5cd0b3"/></g>
+  <g filter="url(#led-pink)"><rect x="165" y="86" width="9" height="9" rx="3" fill="#ff79c6"/></g>
+
+  <g filter="url(#shadow)">
+    <rect x="43" y="108" width="30" height="45" rx="9" fill="url(#key)" stroke="#ffffff" stroke-opacity="0.2"/>
+    <rect x="81" y="108" width="30" height="45" rx="9" fill="url(#key)" stroke="#ffffff" stroke-opacity="0.2"/>
+    <rect x="127" y="108" width="30" height="45" rx="9" fill="url(#key)" stroke="#ffffff" stroke-opacity="0.2"/>
+    <rect x="165" y="108" width="30" height="45" rx="9" fill="url(#key)" stroke="#ffffff" stroke-opacity="0.2"/>
+  </g>
+  <rect x="44.5" y="109.5" width="27" height="1.6" rx="0.8" fill="#ffffff" fill-opacity="0.32"/>
+  <rect x="82.5" y="109.5" width="27" height="1.6" rx="0.8" fill="#ffffff" fill-opacity="0.32"/>
+  <rect x="128.5" y="109.5" width="27" height="1.6" rx="0.8" fill="#ffffff" fill-opacity="0.32"/>
+  <rect x="166.5" y="109.5" width="27" height="1.6" rx="0.8" fill="#ffffff" fill-opacity="0.32"/>
+
+  <g text-anchor="middle" font-family="'STIX Two Text', Georgia, 'Times New Roman', serif" font-size="17" font-weight="600" fill="#f0ede6">
+    <text x="58" y="137">1</text>
+    <text x="96" y="137">2</text>
+    <text x="142" y="137">3</text>
+    <text x="180" y="137">4</text>
+  </g>
+  <text x="107" y="184" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace" font-size="7.5" font-weight="600" letter-spacing="1.5" fill="#929bb0">4-KEY MACROPAD</text>
+
+  <!-- Wordmark -->
+  <g font-family="'STIX Two Text', 'Iowan Old Style', Georgia, 'Times New Roman', serif">
+    <text x="234" y="124" font-size="100" font-weight="600" letter-spacing="-3" fill="#f2efe8">Push<tspan fill="#f4d35e">-</tspan>4</text>
+    <text x="238" y="168" font-family="'Source Sans 3', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="25" font-weight="600" letter-spacing="-0.2" fill="#aab0bf">Four keys. One small language.</text>
+  </g>
+  <g>
+    <rect x="238" y="186" width="46" height="4" rx="2" fill="#58c4dd"/>
+    <rect x="288" y="186" width="46" height="4" rx="2" fill="#f4d35e"/>
+    <rect x="338" y="186" width="46" height="4" rx="2" fill="#5cd0b3"/>
+    <rect x="388" y="186" width="46" height="4" rx="2" fill="#ff79c6"/>
+  </g>
+</svg>
