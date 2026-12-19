@@ -91,9 +91,9 @@ uint16_t engine_blob_len(void) {
   return blob_len;
 }
 
-// layer l's record: header + l * 24, without a multiply
+// layer l's record: header + l * 24 (l <= 16, so l * 3 fits a byte)
 static XDATA uint8_t *layer_ptr(uint8_t l) {
-  return &cfg[BLOB_HEADER_SIZE + ((uint16_t)l << 4) + ((uint16_t)l << 3)];
+  return &cfg[BLOB_HEADER_SIZE + ((uint16_t)(uint8_t)(l * 3) << 3)];
 }
 
 static void layer_changed(void) {
@@ -174,9 +174,11 @@ static void hid_release_all(void) {
   hid_flush();
 }
 
+// a + b, kept within -127..127, in 8-bit arithmetic
 static int8_t sat_add(int8_t a, int8_t b) {
-  int16_t s = (int16_t)a + b;
-  return s > 127 ? 127 : (s < -127 ? -127 : (int8_t)s);
+  int8_t s = (int8_t)(uint8_t)((uint8_t)a + (uint8_t)b);
+  if((a ^ s) & (b ^ s) & 0x80) return a < 0 ? -127 : 127;  // overflowed
+  return s == -128 ? -127 : s;
 }
 
 // ---- layers ---------------------------------------------------------------------------
@@ -371,55 +373,43 @@ static uint8_t blend8(uint8_t a, uint8_t b, uint8_t t) {
   return scale8(a, 255 - t) + scale8(b, t);
 }
 
-// hue 0..255 -> fully saturated color at level v
-static void hue_rgb(uint8_t hue, uint8_t v, XDATA uint8_t *out) {
-  uint8_t x;
-  if(hue < 85) {
-    x = hue * 3;
-    out[0] = 255 - x;
-    out[1] = x;
-    out[2] = 0;
-  } else if(hue < 170) {
-    x = (hue - 85) * 3;
-    out[0] = 0;
-    out[1] = 255 - x;
-    out[2] = x;
-  } else {
-    x = (hue - 170) * 3;
-    out[0] = x;
-    out[1] = 0;
-    out[2] = 255 - x;
-  }
-  out[0] = scale8(out[0], v);
-  out[1] = scale8(out[1], v);
-  out[2] = scale8(out[2], v);
-}
-
+// Every idle effect is one blend per channel, c = blend8(a, b, t):
+//   solid, breathe   a = 0             b = effect color     t = level (255 for solid)
+//   gradient         a = layer color   b = effect color     t = k * 85 across the keys
+//   rainbow          a = 0             b = hue channel      t = effect param (level)
+//   off, unknown     t = 0
+// The rainbow hue is 3 segments of 85; in each, one channel falls (255 - x), the next
+// one round rises (x) and the third is off.
 static void leds_render(uint8_t keys) {
   XDATA key_t *key = K;
   XDATA uint8_t *px = frame;
   XDATA uint8_t *idle = L + LYR_IDLE, *press = L + LYR_PRESS;
-  uint8_t k, i, c, fx, level, kind = idle[FX_KIND], pkind = press[FX_KIND], changed = 0,
-                              bright = cfg[HDR_BRIGHTNESS];
+  uint8_t k, i, c, a, b, t, fx, level, seg, x, hue, kind = idle[FX_KIND], pkind = press[FX_KIND],
+                                                    changed = 0, bright = cfg[HDR_BRIGHTNESS];
 
   breathe_acc += breathe_step;
   hue_acc += idle[FX_SPEED];
   level = (uint8_t)((breathe_acc & 0x8000 ? ~breathe_acc : breathe_acc) >> 7);  // triangle
   level = scale8(level, level) | 8;  // rough gamma, never fully dark
   if(kind != IDLE_BREATHE) level = 255;
+  if(kind == IDLE_RAINBOW) level = idle[FX_PARAM];
 
   for(k = 0; k < NKEYS; k++, key++) {
     if(key->fx_delay && !--key->fx_delay) key->fx_level = key->fx_pending;
     fx = key->fx_level;
-    if(kind == IDLE_RAINBOW) hue_rgb((uint8_t)(hue_acc >> 4) + (k << 6), idle[FX_PARAM], px);
+    t = kind == IDLE_GRADIENT ? k * 85 : (kind && kind <= IDLE_RAINBOW ? level : 0);
+    hue = (uint8_t)(hue_acc >> 4) + (k << 6);
+    seg = hue < 85 ? 0 : (hue < 170 ? 1 : 2);
+    x = (hue - seg * 85) * 3;
     for(i = 0; i < 3; i++, px++) {
-      c = *px;  // rainbow: already written
-      if(kind == IDLE_SOLID || kind == IDLE_BREATHE)
-        c = scale8(idle[FX_COLOR + i], level);
-      else if(kind == IDLE_GRADIENT)
-        c = blend8(L[LYR_COLOR + i], idle[FX_COLOR + i], k * 85);
-      else if(kind != IDLE_RAINBOW)
-        c = 0;
+      a = kind == IDLE_GRADIENT ? L[LYR_COLOR + i] : 0;
+      b = idle[FX_COLOR + i];
+      if(kind == IDLE_RAINBOW) {
+        c = seg + 3 - i;  // which part of the segment channel i is in
+        if(c >= 3) c -= 3;
+        b = c == 0 ? 255 - x : (c == 2 ? x : 0);
+      }
+      c = blend8(a, b, t);
       if(fx) c = pkind == PRESS_FLASH ? press[FX_COLOR + i] : blend8(c, press[FX_COLOR + i], fx);
       *px = c;
     }
