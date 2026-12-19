@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Push-4 — four keys, one small language</title>
+<meta name="description" content="Push-4 is firmware and tooling for a four-key macropad: write a tiny .p4 language, check and simulate it, upload layouts over USB without reflashing, and ask before touching flash.">
+<meta name="theme-color" content="#0c0d12">
+<meta property="og:title" content="Push-4 — four keys, one small language">
+<meta property="og:description" content="A tiny language for a four-key macropad, with an editor that understands it and a CLI that uploads layouts over USB in a second.">
+<meta property="og:type" content="website">
+<link rel="stylesheet" href="assets/css/base.css">
+<link rel="stylesheet" href="assets/css/landing.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230c0d12'/%3E%3Crect x='6' y='6' width='8' height='8' rx='2' fill='%2358c4dd'/%3E%3Crect x='18' y='6' width='8' height='8' rx='2' fill='%23f4d35e'/%3E%3Crect x='6' y='18' width='8' height='8' rx='2' fill='%235cd0b3'/%3E%3Crect x='18' y='18' width='8' height='8' rx='2' fill='%23ff79c6'/%3E%3C/svg%3E">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header" id="site-header">
+  <div class="container inner">
+    <a class="brand" href="#top" aria-label="Push-4 home">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      Push-4
+    </a>
+    <nav class="site-nav" aria-label="Page sections">
+      <a href="#idea">The idea</a>
+      <a href="#language">Language</a>
+      <a href="#editors">Editors</a>
+      <a href="#cli">CLI</a>
+      <a href="#install">Install</a>
+      <a href="#flashing">Flashing</a>
+      <a href="#board">Board</a>
+      <a href="how-it-works.html">Under the hood</a>
+      <a class="nav-github" href="https://github.com/armand1m/macropad" rel="noopener">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+<!-- ============================================================ HERO -->
+<section class="hero" id="top">
+  <div class="hero-bg" aria-hidden="true">
+    <span class="orb orb-a"></span>
+    <span class="orb orb-b"></span>
+    <span class="orb orb-c"></span>
+    <svg class="orbit" viewBox="0 0 900 900" fill="none" aria-hidden="true">
+      <circle cx="450" cy="450" r="330" stroke="rgba(255,255,255,.055)"/>
+      <circle cx="450" cy="450" r="220" stroke="rgba(255,255,255,.04)" stroke-dasharray="4 10"/>
+      <circle cx="450" cy="120" r="5" fill="#f4d35e"/>
+      <circle cx="230" cy="570" r="4" fill="#58c4dd"/>
+      <circle cx="690" cy="610" r="4" fill="#5cd0b3"/>
+    </svg>
+  </div>
+  <div class="container hero-grid">
+    <div class="hero-copy">
+      <p class="eyebrow">Firmware + tooling for the Push-4 macropad</p>
+      <h1>Four keys.<br>One small <em>language.</em></h1>
+      <p class="hero-lede">Describe your macropad in a few lines of <code>.p4</code>. Check it, simulate it, and upload it over USB in a second—without reflashing the chip.</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="#install">Install Push-4 <span aria-hidden="true">↓</span></a>
+        <a class="btn btn-ghost" href="#language">Explore the language</a>
+      </div>
+
+      <div class="install-cmd" data-install-cmd>
+        <div class="os-tabs" role="tablist" aria-label="Choose your operating system">
+          <button class="os-tab" type="button" role="tab" data-os="unix" aria-selected="true">macOS / Linux</button>
+          <button class="os-tab" type="button" role="tab" data-os="windows" aria-selected="false">Windows</button>
+        </div>
+        <div class="cmd-line" data-os-panel="unix" role="tabpanel">
+          <code>curl -fsSL https://github.com/armand1m/macropad/releases/latest/download/install.sh | sh</code>
+          <button class="copy-btn" type="button">Copy</button>
+        </div>
+        <div class="cmd-line" data-os-panel="windows" role="tabpanel">
+          <code>powershell -ExecutionPolicy Bypass -c "irm https://github.com/armand1m/macropad/releases/latest/download/install.ps1 | iex"</code>
+          <button class="copy-btn" type="button">Copy</button>
+        </div>
+      </div>
+      <p class="hero-meta"><span>macOS</span><span>Linux</span><span>Windows</span><span>No sudo</span><span>Installs <code>push4</code> + <code>p4-lsp</code></span></p>
+    </div>
+
+    <div class="hero-stage">
+      <div class="stage-halo" aria-hidden="true"></div>
+      <div class="board device" id="hero-board" aria-label="Interactive preview of the default Push-4 layout">
+        <span class="board-usb" aria-hidden="true"></span>
+        <div class="board-head">
+          <span class="chip-tag">CH552G <span>·</span> 8051 <span>·</span> 16 MHz</span>
+          <span class="layer-pill"><i id="hero-layer-dot" aria-hidden="true"></i><span id="hero-layer-label">Layer 1 · media</span></span>
+        </div>
+        <div class="board-keys" id="hero-keys">
+          <button class="key" type="button" data-key="0" aria-label="Key 1: media previous">
+            <span class="led" aria-hidden="true"></span>
+            <span class="cap"><b>prev</b><small>media</small></span>
+            <span class="hold" aria-hidden="true"><i></i></span>
+          </button>
+          <button class="key" type="button" data-key="1" aria-label="Key 2: media play or pause">
+            <span class="led" aria-hidden="true"></span>
+            <span class="cap"><b>play/pause</b><small>media</small></span>
+            <span class="hold" aria-hidden="true"><i></i></span>
+          </button>
+          <button class="key" type="button" data-key="2" aria-label="Key 3: media next">
+            <span class="led" aria-hidden="true"></span>
+            <span class="cap"><b>next</b><small>media</small></span>
+            <span class="hold" aria-hidden="true"><i></i></span>
+          </button>
+          <button class="key" type="button" data-key="3" aria-label="Key 4: tap for next layer, hold for bootloader">
+            <span class="led" aria-hidden="true"></span>
+            <span class="cap"><b>layer →</b><small>hold: boot</small></span>
+            <span class="hold" aria-hidden="true"><i></i></span>
+          </button>
+        </div>
+        <div class="board-status">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="hero-status" aria-live="polite">Layer 1 of 4 · <b>media</b> — tap a key, or press 1–4</span>
+        </div>
+      </div>
+
+      <div class="hero-code code-wrap with-bar" aria-label="The active layer in layout.p4">
+        <div class="code-bar"><span class="bar-title">layout.p4</span><span class="spacer"></span></div>
+        <button class="copy-btn" type="button">Copy</button>
+        <pre class="code-p4" id="hero-code">layer media color #0050ff
+  idle solid(dim(layer))
+  press fade(300ms) {
+  k1 media prev
+  k2 media play_pause
+  k3 media next
+  k4 tap layer next | hold { wait 3s  bootloader }
+}</pre>
+      </div>
+      <span class="float-tag tag-a" aria-hidden="true">default layout</span>
+      <span class="float-tag tag-b" aria-hidden="true">275 B config</span>
+    </div>
+  </div>
+  <div class="container hero-foot">
+    <a class="scroll-cue" href="#idea"><span aria-hidden="true">↓</span> How it works</a>
+    <span class="hero-foot-note">The board is live: it reads the real 275-byte default config.</span>
+  </div>
+</section>
+
+<!-- ============================================================ IDEA -->
+<section class="section" id="idea">
+  <div class="container">
+    <div class="section-head reveal">
+      <p class="eyebrow"><span class="chapter-num">01</span> The idea</p>
+      <h2>A layout is data.<br>The firmware is the <em>instrument.</em></h2>
+      <p class="section-lede">The CH552G on the Push-4 is an 8-bit 8051 with 1 KB of RAM. It runs a small, fixed C engine. Your layout is a <span class="hl-blue">.p4</span> file that <code>push4</code> compiles into a byte-sized config and sends over USB.</p>
+    </div>
+
+    <ol class="pipeline reveal" aria-label="How a layout reaches the macropad">
+      <li class="pipe-step" style="--i:0">
+        <span class="pipe-n">01</span>
+        <strong>layout.p4</strong>
+        <small>You write layers, keys and light.</small>
+        <span class="pipe-tag">Rust · p4-lang</span>
+      </li>
+      <li class="pipe-step" style="--i:1">
+        <span class="pipe-n">02</span>
+        <strong>push4</strong>
+        <small>Checks every word, compiles to at most 508 bytes.</small>
+        <span class="pipe-tag">Rust · p4-blob</span>
+      </li>
+      <li class="pipe-step" style="--i:2">
+        <span class="pipe-n">03</span>
+        <strong>USB</strong>
+        <small>64-byte feature reports into RAM. No reflash.</small>
+        <span class="pipe-tag">Config data</span>
+      </li>
+      <li class="pipe-step" style="--i:3">
+        <span class="pipe-n">04</span>
+        <strong>engine.c</strong>
+        <small>A 5 ms tick loop on the chip reads the config live.</small>
+        <span class="pipe-tag">C · SDCC</span>
+      </li>
+    </ol>
+
+    <div class="stat-row reveal">
+      <div class="stat"><b>4</b><span>keys, four RGB LEDs</span></div>
+      <div class="stat"><b>508<small>B</small></b><span>largest config the chip holds</span></div>
+      <div class="stat"><b>16</b><span>layers, and 8 combos</span></div>
+      <div class="stat"><b>&lt;1<small>s</small></b><span>to upload a new layout</span></div>
+    </div>
+
+    <p class="idea-note reveal">Layout changes never touch flash. That matters on this chip: its program flash is rated for only about <b>200 write cycles</b>. Putting behaviour in RAM is both faster and kinder to the hardware. <a href="how-it-works.html">See how the engine and blob work →</a></p>
+  </div>
+</section>
+
+<!-- ============================================================ LANGUAGE -->
+<section class="section section-alt" id="language">
+  <div class="container">
+    <div class="section-head reveal">
+      <p class="eyebrow"><span class="chapter-num">02</span> The language</p>
+      <h2>Small enough to hold<br>in your <em>head.</em></h2>
+      <p class="section-lede">Everything is optional except at least one layer. Keys are <code>k1</code> to <code>k4</code>, left to right. Colours look like <code>#0050ff</code> or come from a palette. Timing is written in plain milliseconds and seconds.</p>
+    </div>
+
+    <div class="lab reveal">
+      <div class="lab-tabs" role="tablist" aria-label="Language examples">
+        <button class="lab-tab" type="button" role="tab" id="lab-tab-layers" aria-controls="lab-layers" aria-selected="true" data-lab="layers">Layers</button>
+        <button class="lab-tab" type="button" role="tab" id="lab-tab-taphold" aria-controls="lab-taphold" aria-selected="false" data-lab="taphold">Tap &amp; hold</button>
+        <button class="lab-tab" type="button" role="tab" id="lab-tab-combos" aria-controls="lab-combos" aria-selected="false" data-lab="combos">Combos</button>
+        <button class="lab-tab" type="button" role="tab" id="lab-tab-macros" aria-controls="lab-macros" aria-selected="false" data-lab="macros">Macros</button>
+      </div>
+
+      <div class="lab-panel" role="tabpanel" id="lab-layers" aria-labelledby="lab-tab-layers" data-lab-panel="layers">
+        <div class="lab-code">
+          <div class="code-wrap with-bar">
+            <div class="code-bar"><span class="bar-title">layout.p4</span><span class="spacer"></span></div>
+            <button class="copy-btn" type="button">Copy</button>
+            <pre class="code-p4" data-p4-example="layers">palette { ocean #0050ff amber #ffc800 }
+
+layer media color ocean idle breathe(3s) press ripple(300ms, white) {
+  k1 media prev
+  k2 media play_pause
+  k3 media next
+  k4 tap layer next | hold { wait 3s  bootloader }
+}
+
+layer edit color amber idle solid(dim(layer)) press fade(300ms) {
+  k1 cmd+c
+  k2 cmd+v
+  k3 cmd+z
+  k4 layer next
+}</pre>
+          </div>
+          <p class="lab-caption">Each layer is one LED mood and four bindings. Key 4 carries the same tap-hold binding on both layers.</p>
+        </div>
+        <div class="lab-stage">
+          <div class="stage-head"><span class="stage-label">Preview</span><span class="stage-live" id="layer-stage-label">Layer 1 · media</span></div>
+          <div class="mini-board" id="layer-stage-board">
+            <button class="mini-key" type="button" tabindex="-1" data-layer-key="0"><i class="mini-led"></i><b>prev</b><small>media</small></button>
+            <button class="mini-key" type="button" tabindex="-1" data-layer-key="1"><i class="mini-led"></i><b>play/pause</b><small>media</small></button>
+            <button class="mini-key" type="button" tabindex="-1" data-layer-key="2"><i class="mini-led"></i><b>next</b><small>media</small></button>
+            <button class="mini-key" type="button" tabindex="-1" data-layer-key="3"><i class="mini-led"></i><b>layer →</b><small>hold: boot</small></button>
+          </div>
+          <button class="btn btn-ghost btn-sm" type="button" id="layer-stage-next">Next layer <span aria-hidden="true">→</span></button>
+          <p class="stage-note" id="layer-stage-note">Layers <code>media</code> and <code>edit</code> sit in the same file. Tap key 4 on <code>media</code> and the next layer takes over instantly.</p>
+        </div>
+      </div>
+
+      <div class="lab-panel" role="tabpanel" id="lab-taphold" aria-labelledby="lab-tab-taphold" data-lab-panel="taphold">
+        <div class="lab-code">
+          <div class="code-wrap with-bar">
+            <div class="code-bar"><span class="bar-title">one key, two jobs</span><span class="spacer"></span></div>
+            <button class="copy-btn" type="button">Copy</button>
+            <pre class="code-p4">device {
+  tapping_term 200ms     # shorter is a tap
+}
+
+layer media color #0050ff {
+  k4 tap layer next | hold {
+    wait 3s
+    bootloader
+  }
+}</pre>
+          </div>
+          <p class="lab-caption">A tap runs its action on release. A hold starts only after <code>tapping_term</code>; letting go cancels a hold that is still running.</p>
+        </div>
+        <div class="lab-stage">
+          <div class="stage-head"><span class="stage-label">Hold duration</span><span class="stage-live" id="tap-hold-label">120 ms</span></div>
+          <input class="range" type="range" id="tap-hold-range" min="0" max="3500" step="10" value="120" aria-label="How long key 4 is held, in milliseconds">
+          <div class="hold-track" id="tap-hold-track" aria-hidden="true">
+            <span class="hold-seg seg-tap">tap → next layer</span>
+            <span class="hold-seg seg-hold">hold started · <code>wait 3s</code></span>
+            <span class="hold-seg seg-boot">boot</span>
+            <i class="hold-cursor" id="tap-hold-cursor"></i>
+          </div>
+          <p class="stage-note" id="tap-hold-out" aria-live="polite">Released before 200 ms: a <b>tap</b>. The next layer becomes active.</p>
+        </div>
+      </div>
+
+      <div class="lab-panel" role="tabpanel" id="lab-combos" aria-labelledby="lab-tab-combos" data-lab-panel="combos">
+        <div class="lab-code">
+          <div class="code-wrap with-bar">
+            <div class="code-bar"><span class="bar-title">one chord, one action</span><span class="spacer"></span></div>
+            <button class="copy-btn" type="button">Copy</button>
+            <pre class="code-p4">device {
+  combo_term 50ms        # keys must land within this window
+}
+
+combo k1+k3 -> media mute</pre>
+          </div>
+          <p class="lab-caption">Up to 8 combos per config. A key that belongs to a combo waits for the combo window before acting alone.</p>
+        </div>
+        <div class="lab-stage">
+          <div class="stage-head"><span class="stage-label">Timing matters</span><span class="stage-live" id="combo-stage-label">combo_term 50ms</span></div>
+          <div class="mini-board combo-board" id="combo-board">
+            <div class="mini-key"><i class="mini-led"></i><b>k1</b><small>prev</small></div>
+            <div class="mini-key"><i class="mini-led"></i><b>k2</b><small>play/pause</small></div>
+            <div class="mini-key"><i class="mini-led"></i><b>k3</b><small>next</small></div>
+            <div class="mini-key"><i class="mini-led"></i><b>k4</b><small>layer →</small></div>
+          </div>
+          <div class="lab-actions">
+            <button class="btn btn-ghost btn-sm" type="button" data-combo-play="together">Press k1 + k3 together</button>
+            <button class="btn btn-ghost btn-sm" type="button" data-combo-play="slow">Press them slowly</button>
+          </div>
+          <p class="stage-note" id="combo-out" aria-live="polite">Try both. Together, the keys fire one combo. Too slow, and each key acts on its own.</p>
+        </div>
+      </div>
+
+      <div class="lab-panel" role="tabpanel" id="lab-macros" aria-labelledby="lab-tab-macros" data-lab-panel="macros">
+        <div class="lab-code">
+          <div class="code-wrap with-bar">
+            <div class="code-bar"><span class="bar-title">a tiny program on one key</span><span class="spacer"></span></div>
+            <button class="copy-btn" type="button">Copy</button>
+            <pre class="code-p4" data-p4-example="macros">layer edit color #ffc800 {
+  k1 { cmd+a  wait 30ms  cmd+c  type "copied!" }
+  k2 cmd+v
+}</pre>
+          </div>
+          <p class="lab-caption">Braces make a macro. Shortcuts and clicks become taps, <code>wait</code> pauses in 5 ms steps, and <code>type</code> writes up to 255 ASCII characters.</p>
+        </div>
+        <div class="lab-stage">
+          <div class="stage-head"><span class="stage-label">Macro</span><span class="stage-live">k1 · 4 steps</span></div>
+          <ol class="macro-steps" id="macro-steps">
+            <li data-macro-step="0"><span>1</span><code>cmd+a</code><small>select all</small></li>
+            <li data-macro-step="1"><span>2</span><code>wait 30ms</code><small>pause 6 ticks</small></li>
+            <li data-macro-step="2"><span>3</span><code>cmd+c</code><small>copy</small></li>
+            <li data-macro-step="3"><span>4</span><code>type "copied!"</code><small>7 characters</small></li>
+          </ol>
+          <div class="lab-actions">
+            <button class="btn btn-ghost btn-sm" type="button" id="macro-run">Run macro <span aria-hidden="true">▸</span></button>
+          </div>
+          <p class="stage-note" id="macro-out" aria-live="polite">One press runs these in order. Other keys keep working because waits yield the engine instead of blocking it.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="vocab reveal">
+      <div class="vocab-item">
+        <span class="vocab-icon blue">⌨</span>
+        <h3>Keys &amp; shortcuts</h3>
+        <p>Any key with any of eight modifiers: <code>cmd+shift+4</code>, <code>ctrl+alt+delete</code>, <code>f13</code>, <code>enter</code>. Media keys, mouse buttons, movement and scrolling repeat while held.</p>
+      </div>
+      <div class="vocab-item">
+        <span class="vocab-icon gold">⇄</span>
+        <h3>Layers</h3>
+        <p><code>layer next</code>, <code>prev</code>, <code>to NAME</code>, <code>toggle NAME</code>, and momentary <code>while NAME</code>. Up to 16 layers, bound to any key or combo.</p>
+      </div>
+      <div class="vocab-item">
+        <span class="vocab-icon teal">✦</span>
+        <h3>Light</h3>
+        <p>Each layer has a <code>color</code>, an <code>idle</code> effect and a <code>press</code> effect. Palette names and <code>dim(colour, 30%)</code> keep colours readable.</p>
+      </div>
+      <div class="vocab-item">
+        <span class="vocab-icon pink">▣</span>
+        <h3>Small on purpose</h3>
+        <p>At most 16 layers, 8 combos and 508 bytes of compiled config. Identical actions are stored once, so the built-in four-layer default fits in 275 bytes.</p>
+      </div>
+    </div>
+
+    <div class="led-gallery reveal" aria-label="LED effects gallery">
+      <div class="gallery-head">
+        <div>
+          <h3>Light, at rest and on press</h3>
+          <p class="small">Seven effects, all computed on the chip with 8- and 16-bit integer maths. This gallery is a looping preview.</p>
+        </div>
+        <div class="gallery-key"><span><i class="g-dot idle"></i>idle</span><span><i class="g-dot press"></i>press</span></div>
+      </div>
+      <div class="led-grid">
+        <article class="led-card">
+          <div class="led-row fx-solid"><i style="--i:0"></i><i style="--i:1"></i><i style="--i:2"></i><i style="--i:3"></i></div>
+          <h4>solid</h4><p>A steady glow in the layer colour. The default resting look.</p><span class="fx-tag idle">idle</span>
+        </article>
+        <article class="led-card">
+          <div class="led-row fx-breathe"><i style="--i:0"></i><i style="--i:1"></i><i style="--i:2"></i><i style="--i:3"></i></div>
+          <h4>breathe</h4><p>Slowly swells in and out. <code>breathe(3s)</code> is one full breath every three seconds.</p><span class="fx-tag idle">idle</span>
+        </article>
+        <article class="led-card">
+          <div class="led-row fx-rainbow"><i style="--i:0"></i><i style="--i:1"></i><i style="--i:2"></i><i style="--i:3"></i></div>
+          <h4>rainbow</h4><p>Hues walk across the keys. Speed 1–255 and brightness 0–100%.</p><span class="fx-tag idle">idle</span>
+        </article>
+        <article class="led-card">
+          <div class="led-row fx-gradient"><i style="--i:0"></i><i style="--i:1"></i><i style="--i:2"></i><i style="--i:3"></i></div>
+          <h4>gradient</h4><p>Blends the layer colour into a second colour across the four keys.</p><span class="fx-tag idle">idle</span>
+        </article>
+        <article class="led-card">
+          <div class="led-row fx-flash"><i style="--i:0"></i><i style="--i:1"></i><i style="--i:2"></i><i style="--i:3"></i></div>
+          <h4>flash</h4><p>Full colour for a fixed time: <code>flash(150ms, white)</code>.</p><span class="fx-tag press">press</span>
+        </article>
+        <article class="led-card">
+          <div class="led-row fx-fade"><i style="--i:0"></i><i style="--i:1"></i><i style="--i:2"></i><i style="--i:3"></i></div>
+          <h4>fade</h4><p>Jumps to full on press, then fades back to the idle glow.</p><span class="fx-tag press">press</span>
+        </article>
+        <article class="led-card">
+          <div class="led-row fx-ripple"><i style="--i:0"></i><i style="--i:1"></i><i style="--i:2"></i><i style="--i:3"></i></div>
+          <h4>ripple</h4><p>Spreads from the pressed key to its neighbours, dimmer with distance.</p><span class="fx-tag press">press</span>
+        </article>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ EDITORS -->
+<section class="section" id="editors">
+  <div class="container">
+    <div class="section-head reveal">
+      <p class="eyebrow"><span class="chapter-num">03</span> Your editor</p>
+      <h2>Your editor<br>speaks <em>.p4</em>, too.</h2>
+      <p class="section-lede"><code>p4-lsp</code> is a real language server built on the same compiler as <code>push4 check</code>. It underlines mistakes with the compiler's own fixes, completes the next word with documentation, explains anything under the cursor, and gives your file an outline.</p>
+    </div>
+
+    <div class="editor-demo reveal">
+      <div class="editor-window">
+        <div class="win-bar">
+          <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="win-title">layout.p4</span>
+          <span class="lsp-badge"><i aria-hidden="true"></i>p4-lsp connected</span>
+        </div>
+        <pre class="code-p4" id="editor-code" aria-label="A layout with a press effect being chosen">layer media color #0050ff
+  idle solid(dim(layer))
+  press ripple(300ms, white) {
+  k1 media play_pause
+  k2 none
+  k3 none
+  k4 tap layer next | hold { wait 3s  bootloader }
+}</pre>
+        <div class="editor-options" role="group" aria-label="Completion suggestions for the press effect">
+          <p class="pop-title">Completion <span>press</span></p>
+          <button class="completion-option" type="button" data-completion="ripple" aria-pressed="true"><span class="opt-icon">ƒ</span><span><b>ripple</b><small>ripple(duration[, colour])</small></span></button>
+          <button class="completion-option" type="button" data-completion="flash" aria-pressed="false"><span class="opt-icon">ƒ</span><span><b>flash</b><small>flash(duration[, colour])</small></span></button>
+          <button class="completion-option" type="button" data-completion="fade" aria-pressed="false"><span class="opt-icon">ƒ</span><span><b>fade</b><small>fade(duration[, colour])</small></span></button>
+          <button class="completion-option" type="button" data-completion="none" aria-pressed="false"><span class="opt-icon">ƒ</span><span><b>none</b><small>none</small></span></button>
+          <p class="pop-foot">↑↓ to move · ↵ to accept · click to try</p>
+        </div>
+      </div>
+      <div class="doc-card" id="completion-doc" aria-live="polite">
+        <div class="doc-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+        <p class="doc-kind">press LED effect</p>
+        <code class="doc-sig">ripple(DURATION[, COLOR])</code>
+        <p class="doc-summary">Send a wave from the pressed key to its neighbours.</p>
+        <ul class="doc-detail-list">
+          <li>DURATION is 10 ms to 2.55 s in steps of 10 ms.</li>
+          <li>Neighbours light more dimly the further they are from the pressed key.</li>
+          <li>COLOR defaults to the layer colour; omit it to use <code>layer</code>.</li>
+        </ul>
+        <p class="doc-example-label">Example</p>
+        <div class="code-wrap"><pre class="code-p4">press ripple(300ms, white)</pre></div>
+      </div>
+    </div>
+    <p class="demo-note reveal">This preview is interactive: choose a completion to see the code and its documentation change. The real server sends these same explanations from <code>crates/p4-lang/src/docs.rs</code>.</p>
+
+    <div class="editor-setup reveal">
+      <div class="setup-head">
+        <p class="eyebrow">Set it up</p>
+        <h3>Pick your editor</h3>
+      </div>
+      <div class="editor-tabs" role="tablist" aria-label="Editor setup">
+        <button class="editor-tab" type="button" role="tab" id="editor-tab-vscode" aria-controls="editor-panel-vscode" aria-selected="true" data-editor-tab="vscode">VS Code</button>
+        <button class="editor-tab" type="button" role="tab" id="editor-tab-neovim" aria-controls="editor-panel-neovim" aria-selected="false" data-editor-tab="neovim">Neovim</button>
+        <button class="editor-tab" type="button" role="tab" id="editor-tab-vim" aria-controls="editor-panel-vim" aria-selected="false" data-editor-tab="vim">Vim</button>
+        <button class="editor-tab" type="button" role="tab" id="editor-tab-any" aria-controls="editor-panel-any" aria-selected="false" data-editor-tab="any">Any LSP editor</button>
+      </div>
+
+      <div class="editor-panel" role="tabpanel" id="editor-panel-vscode" aria-labelledby="editor-tab-vscode" data-editor-panel="vscode">
+        <div class="editor-steps">
+          <ol class="step-list">
+            <li><b>Install <code>push4</code> and <code>p4-lsp</code></b> with the installer on this page.</li>
+            <li><b>Install the extension</b> from the release's <code>p4-vscode.vsix</code>:</li>
+          </ol>
+          <div class="code-wrap with-bar">
+            <div class="code-bar"><span class="bar-title">terminal</span><span class="spacer"></span></div>
+            <button class="copy-btn" type="button">Copy</button>
+            <pre><code>curl -fL -O https://github.com/armand1m/macropad/releases/latest/download/p4-vscode.vsix
+code --install-extension p4-vscode.vsix</code></pre>
+          </div>
+          <p>In VS Code you can also open the Extensions view, choose <b>… → Install from VSIX…</b>, and pick the downloaded file. Open any <code>.p4</code> file and completion, hover, diagnostics and the outline light up. If <code>p4-lsp</code> lives somewhere unusual, set <code>p4.lsp.path</code> to its full path and run <b>Push-4: Restart Language Server</b>.</p>
+        </div>
+      </div>
+
+      <div class="editor-panel" role="tabpanel" id="editor-panel-neovim" aria-labelledby="editor-tab-neovim" data-editor-panel="neovim">
+        <div class="editor-steps">
+          <ol class="step-list">
+            <li><b>Get the runtime files</b> for syntax, indentation and colour swatches. With <code>lazy.nvim</code>:</li>
+          </ol>
+          <div class="code-wrap with-bar">
+            <div class="code-bar"><span class="bar-title">lua · lazy.nvim</span><span class="spacer"></span></div>
+            <button class="copy-btn" type="button">Copy</button>
+            <pre><code>git clone https://github.com/armand1m/macropad.git ~/.local/share/push4
+
+-- in your plugins table
+{ dir = vim.fn.expand("~/.local/share/push4/editors/vim"), name = "push4", ft = "p4", lazy = false }</code></pre>
+          </div>
+          <ol class="step-list" start="2">
+            <li><b>Connect the language server</b> (Neovim 0.11+). It is installed as <code>p4-lsp</code>:</li>
+          </ol>
+          <div class="code-wrap with-bar">
+            <div class="code-bar"><span class="bar-title">lua · init.lua</span><span class="spacer"></span></div>
+            <button class="copy-btn" type="button">Copy</button>
+            <pre><code>vim.lsp.config("p4_lsp", {
+  cmd = { "p4-lsp", "--stdio" },
+  filetypes = { "p4" },
+  root_markers = { ".git" },
+})
+vim.lsp.enable("p4_lsp")
+
+-- Make LSP completion available to the built-in omni completion
+vim.api.nvim_create_autocmd("LspAttach", {
+  callback = function(args)
+    vim.bo[args.buf].omnifunc = "v:lua.vim.lsp.omnifunc"
+  end,
+})</code></pre>
+          </div>
+          <p>In a <code>.p4</code> buffer, <kbd>Ctrl</kbd>+<kbd>X</kbd> then <kbd>Ctrl</kbd>+<kbd>O</kbd> opens completion; <code>:lua vim.lsp.buf.hover()</code> shows docs. Add <code>nvim-cmp</code> or <code>blink.cmp</code> if you want menus to pop up as you type. Without a plugin manager, add <code>vim.opt.rtp:append("~/.local/share/push4/editors/vim")</code> before <code>filetype plugin indent on</code>.</p>
+        </div>
+      </div>
+
+      <div class="editor-panel" role="tabpanel" id="editor-panel-vim" aria-labelledby="editor-tab-vim" data-editor-panel="vim">
+        <div class="editor-steps">
+          <ol class="step-list">
+            <li><b>Add the runtime files</b> with vim-plug. That gives syntax highlighting, the <code>#rrggbb</code> colour swatches and indentation:</li>
+          </ol>
+          <div class="code-wrap with-bar">
+            <div class="code-bar"><span class="bar-title">vimscript · vimrc</span><span class="spacer"></span></div>
+            <button class="copy-btn" type="button">Copy</button>
+            <pre><code>Plug 'armand1m/macropad', { 'rtp': 'editors/vim' }</code></pre>
+          </div>
+          <ol class="step-list" start="2">
+            <li><b>Add completion, diagnostics and hover</b> with coc.nvim. Put this in <code>:CocConfig</code>:</li>
+          </ol>
+          <div class="code-wrap with-bar">
+            <div class="code-bar"><span class="bar-title">json · coc-settings.json</span><span class="spacer"></span></div>
+            <button class="copy-btn" type="button">Copy</button>
+            <pre><code>{
+  "languageserver": {
+    "p4": {
+      "command": "p4-lsp",
+      "args": ["--stdio"],
+      "filetypes": ["p4"]
+    }
+  }
+}</code></pre>
+          </div>
+          <p>coc.nvim shows completion cards as you type, underlines compiler errors with the same messages as <code>push4 check</code>, and shows hover docs. Any other Vim LSP client works too: run <code>p4-lsp --stdio</code> for files of type <code>p4</code>.</p>
+        </div>
+      </div>
+
+      <div class="editor-panel" role="tabpanel" id="editor-panel-any" aria-labelledby="editor-tab-any" data-editor-panel="any">
+        <div class="editor-steps">
+          <p class="panel-lede">If your editor speaks LSP, it can speak <code>.p4</code>. Point it at the language server and associate the filetype:</p>
+          <dl class="spec-list">
+            <div><dt>Command</dt><dd><code>p4-lsp --stdio</code></dd></div>
+            <div><dt>Language / filetype</dt><dd><code>p4</code>, extension <code>.p4</code></dd></div>
+            <div><dt>Transport</dt><dd>stdio, JSON-RPC</dd></div>
+            <div><dt>Capabilities</dt><dd>completion, hover, diagnostics, document symbols, folding</dd></div>
+            <div><dt>Document sync</dt><dd>full text on open and change</dd></div>
+          </dl>
+          <p>Syntax highlighting comes from your editor's grammar support; VS Code, Vim and Neovim configurations above are maintained in this repository. If you write a setup for another editor, a pull request is welcome.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ CLI -->
+<section class="section section-alt" id="cli">
+  <div class="container">
+    <div class="section-head reveal">
+      <p class="eyebrow"><span class="chapter-num">04</span> The workshop</p>
+      <h2>From idea to keypress<br>in one <em>command.</em></h2>
+      <p class="section-lede"><code>push4</code> does the whole loop. It checks a layout with exact line numbers and suggestions, runs it on the firmware's real C engine in your terminal, builds the blob, and talks to the board over USB.</p>
+    </div>
+
+    <div class="cli-grid reveal">
+      <div class="terminal" aria-label="Sample push4 session">
+        <div class="term-bar">
+          <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="win-title">push4 — sample session</span>
+          <button class="copy-btn" type="button" data-copy="terminal-screen">Copy</button>
+        </div>
+        <div class="term-commands" role="group" aria-label="Choose a command to preview">
+          <button class="term-cmd" type="button" data-term="check" aria-pressed="true">check <small>no board</small></button>
+          <button class="term-cmd" type="button" data-term="sim" aria-pressed="false">sim <small>no board</small></button>
+          <button class="term-cmd" type="button" data-term="upload" aria-pressed="false">upload <small>RAM</small></button>
+          <button class="term-cmd" type="button" data-term="save" aria-pressed="false">save <small>flash</small></button>
+          <button class="term-cmd" type="button" data-term="update" aria-pressed="false">flash-firmware <small>flash</small></button>
+        </div>
+        <pre class="term-screen" id="terminal-screen" tabindex="0">$ push4 check examples/default.p4
+examples/default.p4: ok, 4 layers, 0 combos, 275 of 508 bytes</pre>
+      </div>
+
+      <div class="cmd-list" aria-label="push4 commands">
+        <div class="cmd-item"><code>push4 check FILE</code><span class="tag no-board">no board</span><p>Compile and check names, limits and units. Errors point at the exact span.</p></div>
+        <div class="cmd-item"><code>push4 sim FILE</code><span class="tag no-board">no board</span><p>Run the real <code>engine.c</code> compiled for your computer. LEDs animate in the terminal; <code>--script</code> prints a timeline.</p></div>
+        <div class="cmd-item"><code>push4 build FILE</code><span class="tag no-board">no board</span><p>Write the binary config blob (.bin) without touching a board.</p></div>
+        <div class="cmd-item"><code>push4 upload FILE</code><span class="tag ram">RAM only</span><p>Make the layout live immediately. Unlimited, instant, undone by unplugging. Flash is untouched.</p></div>
+        <div class="cmd-item"><code>push4 save</code><span class="tag flash">config flash</span><p>Keep the live layout in the next config-flash slot. Survives unplugging and firmware updates. Asks first.</p></div>
+        <div class="cmd-item"><code>push4 flash-firmware FILE</code><span class="tag flash">code flash</span><p>Update the engine in code flash. Keeps saved configs and the bootloader. Asks first.</p></div>
+        <div class="cmd-item"><code>push4 info</code><span class="tag board">board</span><p>Show firmware version, live config size, active layer, where it came from and flash-save history.</p></div>
+        <div class="cmd-item"><code>push4 demo</code><span class="tag ram">RAM only</span><p>Try the built-in demo layout with every LED effect, mouse movement and a combo.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ INSTALL -->
+<section class="section" id="install">
+  <div class="container">
+    <div class="section-head reveal">
+      <p class="eyebrow"><span class="chapter-num">05</span> Install</p>
+      <h2>Three steps to<br>a <em>new</em> macropad.</h2>
+      <p class="section-lede">One installer gets you both the CLI (<code>push4</code>) and the language server (<code>p4-lsp</code>). It picks the archive for your laptop, verifies SHA-256 against the release checksums, and needs no administrator password.</p>
+    </div>
+
+    <div class="install-flow">
+      <article class="install-step reveal">
+        <span class="step-num">1</span>
+        <div class="install-step-body">
+          <h3>Install the tools</h3>
+          <div class="install-cmd" data-install-cmd>
+            <div class="os-tabs" role="tablist" aria-label="Choose your operating system">
+              <button class="os-tab" type="button" role="tab" data-os="unix" aria-selected="true">macOS / Linux</button>
+              <button class="os-tab" type="button" role="tab" data-os="windows" aria-selected="false">Windows</button>
+            </div>
+            <div class="cmd-line" data-os-panel="unix" role="tabpanel">
+              <code>curl -fsSL https://github.com/armand1m/macropad/releases/latest/download/install.sh | sh</code>
+              <button class="copy-btn" type="button">Copy</button>
+            </div>
+            <div class="cmd-line" data-os-panel="windows" role="tabpanel">
+              <code>powershell -ExecutionPolicy Bypass -c "irm https://github.com/armand1m/macropad/releases/latest/download/install.ps1 | iex"</code>
+              <button class="copy-btn" type="button">Copy</button>
+            </div>
+          </div>
+          <ul class="check-list">
+            <li><b>Supported laptops:</b> macOS on Apple Silicon or Intel, Linux x86_64 or arm64 (glibc 2.35+, so Ubuntu 22.04 or newer), and Windows x64. Linux also needs <code>libudev</code>, which desktop installs already have.</li>
+            <li><b>Where it goes:</b> <code>~/.local/bin</code> on macOS/Linux, or <code>%LOCALAPPDATA%\Programs\push4\bin</code> on Windows. The scripts print how to add it to <code>PATH</code> if needed. Pin a version with <code>--version v0.1.0</code>, or choose a folder with <code>--install-dir DIR</code>.</li>
+            <li><b>What it checks:</b> the archive is matched against the release's <code>SHA256SUMS</code> before anything is installed. A mismatch stops the install.</li>
+          </ul>
+          <details class="more">
+            <summary>Prefer to build from source?</summary>
+            <div class="code-wrap with-bar">
+              <div class="code-bar"><span class="bar-title">terminal</span><span class="spacer"></span></div>
+              <button class="copy-btn" type="button">Copy</button>
+              <pre><code>git clone https://github.com/armand1m/macropad.git
+cd macropad
+cargo install --locked --path crates/p4-cli
+cargo install --locked --path crates/p4-lsp</code></pre>
+            </div>
+            <p>You need Rust (the pinned toolchain in <code>rust-toolchain.toml</code>) and, on Linux, <code>libudev-dev</code> plus <code>pkg-config</code>. Building the firmware itself also needs SDCC 4.6.0 via <code>make -C firmware</code>.</p>
+          </details>
+        </div>
+      </article>
+
+      <article class="install-step reveal">
+        <span class="step-num">2</span>
+        <div class="install-step-body">
+          <h3>Write a layout and try it without the board</h3>
+          <p>Save this as <code>layout.p4</code>. It has two layers, a palette, a tap-hold bootloader key and a chord:</p>
+          <div class="code-wrap with-bar">
+            <div class="code-bar"><span class="bar-title">layout.p4</span><span class="spacer"></span></div>
+            <button class="copy-btn" type="button">Copy</button>
+            <pre class="code-p4" data-p4-example="install"><code>device {
+  tapping_term 200ms
+  combo_term 50ms
+  brightness 63%
+}
+
+layer main color #0050ff idle breathe(3s) press fade(300ms) {
+  k1 cmd+c
+  k2 cmd+v
+  k3 media play_pause
+  k4 tap layer next | hold { wait 3s  bootloader }
+}
+
+layer edit color #ffc800 idle solid(dim(layer)) press ripple(300ms, white) {
+  k1 cmd+z
+  k2 cmd+shift+z
+  k3 none
+  k4 layer next
+}
+
+combo k1+k3 -> media mute</code></pre>
+          </div>
+          <div class="code-wrap with-bar">
+            <div class="code-bar"><span class="bar-title">terminal</span><span class="spacer"></span></div>
+            <button class="copy-btn" type="button">Copy</button>
+            <pre><code>push4 check layout.p4     # errors with exact lines and suggestions
+push4 sim layout.p4       # press 1-4 and watch the real engine in your terminal</code></pre>
+          </div>
+        </div>
+      </article>
+
+      <article class="install-step reveal">
+        <span class="step-num">3</span>
+        <div class="install-step-body">
+          <h3>Plug in and upload</h3>
+          <p>Connect the Push-4. On macOS, accept <b>“Allow accessory to connect?”</b> the first time the board identifies as a new USB device. Then make the layout live:</p>
+          <div class="code-wrap with-bar">
+            <div class="code-bar"><span class="bar-title">terminal</span><span class="spacer"></span></div>
+            <button class="copy-btn" type="button">Copy</button>
+            <pre><code>push4 upload layout.p4</code></pre>
+          </div>
+          <p>That writes <b>RAM only</b>: unplugging the board brings back whatever was saved before. When a layout feels right, <code>push4 save</code> keeps it in config flash and asks before writing. Or run <code>push4 upload layout.p4 --save</code> to do both at once.</p>
+          <div class="callout callout-teal"><b>No board yet?</b> Everything except upload works without one: <code>push4 check</code>, <code>push4 sim</code> and the language server are all local.</div>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ FLASHING -->
+<section class="section section-alt" id="flashing">
+  <div class="container">
+    <div class="section-head reveal">
+      <p class="eyebrow"><span class="chapter-num">06</span> Flash, carefully</p>
+      <h2>Three ways to change the pad.<br>Only <em>two</em> touch flash.</h2>
+      <p class="section-lede">Flash is the one part of this chip that wears out: WCH rates the CH552's program flash for about <b>200 write cycles</b>. So <code>push4</code> keeps the common path free of flash writes and explains every write before it happens.</p>
+    </div>
+
+    <div class="op-cards reveal" role="group" aria-label="Choose an operation to see what it writes">
+      <button class="op-card is-active" type="button" aria-pressed="true" data-op="ram">
+        <span class="op-top"><span class="op-kicker">Everyday edits</span><span class="tag ram">0 flash writes</span></span>
+        <h3>Upload to RAM</h3>
+        <code>push4 upload layout.p4</code>
+        <p>Puts the config in <code>cfg[]</code> in xRAM and switches to it immediately. Unlimited, instant, and lost when the board unplugs or restarts.</p>
+        <span class="op-foot">Use it while you are still deciding.</span>
+      </button>
+      <button class="op-card" type="button" aria-pressed="false" data-op="save">
+        <span class="op-top"><span class="op-kicker">Keep a layout</span><span class="tag flash">config flash</span></span>
+        <h3>Save the live config</h3>
+        <code>push4 save</code>
+        <p>Writes the live config into the next of four config-flash slots at <code>0x3000–0x37FF</code>. It survives unplugging and firmware updates, and asks for confirmation first.</p>
+        <span class="op-foot">About 800 saves in total: 4 slots × ~200 rated cycles.</span>
+      </button>
+      <button class="op-card" type="button" aria-pressed="false" data-op="firmware">
+        <span class="op-top"><span class="op-kicker">Change the engine</span><span class="tag code-flash">code flash</span></span>
+        <h3>Update the firmware</h3>
+        <code>push4 flash-firmware IMAGE</code>
+        <p>Erases and rewrites the 12 KB code area at <code>0x0000–0x2FFF</code>, verifies it, and restarts. Saved configs and the bootloader are untouched. Asks first.</p>
+        <span class="op-foot">One program cycle, from a rated ~200. Layout changes never need this.</span>
+      </button>
+    </div>
+
+    <div class="memory-panel reveal">
+      <div class="memory-head">
+        <div>
+          <p class="eyebrow">What gets written</p>
+          <h3>The CH552G flash map</h3>
+        </div>
+        <p class="memory-readout" id="flash-readout" aria-live="polite">RAM uploads write nothing here. The layout lives in RAM until you unplug the board.</p>
+      </div>
+      <div class="mem-map" id="mem-map" data-active-op="ram" aria-label="Flash memory map: 16 KB total">
+        <div class="mem-seg mem-code" data-seg="code">
+          <strong>Engine code</strong>
+          <span>0x0000–0x2FFF · 12 KB</span>
+        </div>
+        <div class="mem-seg mem-slots" data-seg="slots" title="0x3000–0x37FF: four 512-byte config slots">
+          <strong>Config slots</strong>
+          <span>4 × 512 B · 0x3000</span>
+        </div>
+        <div class="mem-seg mem-boot" data-seg="boot" title="0x3800–0x3FFF: the WCH bootloader">
+          <strong>Bootloader</strong>
+          <span>0x3800–0x3FFF</span>
+        </div>
+      </div>
+      <p class="memory-note" id="memory-note">The built-in default config also lives in code flash, so the board always has something safe to fall back to.</p>
+    </div>
+
+    <div class="flash-details reveal">
+      <div class="firmware-card">
+        <p class="eyebrow">Firmware updates</p>
+        <h3>Replace the engine, keep your layouts</h3>
+        <p>Grab <code>push4-firmware.bin</code> from the <a href="https://github.com/armand1m/macropad/releases/latest" rel="noopener">latest release</a>. It is built with the same pinned SDCC as the CLI. The board reboots into the WCH bootloader, the code area is erased, written and verified, then the chip restarts into your saved config.</p>
+        <div class="code-wrap with-bar">
+          <div class="code-bar"><span class="bar-title">terminal</span><span class="spacer"></span></div>
+          <button class="copy-btn" type="button">Copy</button>
+          <pre><code>url=https://github.com/armand1m/macropad/releases/latest/download
+curl -fLO "$url/push4-firmware.bin"
+
+# compare without writing anything (still restarts the board)
+push4 flash-firmware --verify-only push4-firmware.bin
+
+# prompts first; writes code flash only after you say yes
+push4 flash-firmware push4-firmware.bin</code></pre>
+        </div>
+        <p>Building from a checkout? Run <code>make -C firmware</code> with SDCC 4.6.0, then <code>push4 flash-firmware firmware/build/push4.bin</code>. <code>--verify-only</code> never prompts and never writes. For scripts, <code>--yes</code> accepts the warning; without a terminal and without <code>--yes</code>, the command refuses instead of guessing.</p>
+      </div>
+
+      <div class="confirm-card">
+        <p class="eyebrow">Built-in guardrails</p>
+        <h3>What the tool tells you first</h3>
+        <div class="confirm-item">
+          <span class="confirm-icon flash">▰</span>
+          <div><b>Config saves name the region and the cost.</b><p>“Saves the live config into the next of 4 config-flash slots at 0x3000–0x37FF… the board has saved N times so far… about 800 saves.” It also points to the RAM-only command.</p></div>
+        </div>
+        <div class="confirm-item">
+          <span class="confirm-icon code-flash">▰</span>
+          <div><b>Firmware updates explain what survives.</b><p>“Written to code flash at 0x0000–0x2FFF… one code-flash program cycle… saved configs at 0x3000–0x37FF are kept… bootloader untouched.”</p></div>
+        </div>
+        <div class="confirm-item">
+          <span class="confirm-icon ram">↻</span>
+          <div><b>RAM uploads stay quiet.</b><p>No prompt, no wear. The CLI ends by saying the flash was not touched and how to keep the layout if you want to.</p></div>
+        </div>
+        <div class="callout callout-gold"><b>Board stuck or firmware interrupted?</b> Unplug it, hold <b>key 1</b> while plugging it back in, and it starts in the bootloader no matter what the firmware was doing. Run <code>push4 flash-firmware</code> again. On macOS, accept the “Allow accessory to connect?” prompt if it appears.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ BOARD -->
+<section class="section" id="board">
+  <div class="container">
+    <div class="board-grid">
+      <div class="reveal">
+        <p class="eyebrow"><span class="chapter-num">07</span> The hardware</p>
+        <h2>One board,<br>supported <em>deeply.</em></h2>
+        <p class="section-lede">Push-4 supports exactly one macropad today: the <a href="https://github.com/concept-code-design/push-n-turn" rel="noopener">Concept &amp; Code Push-4</a>. Its pin map, LED driver and bootloader timing are built into the engine and tested on the real chip. Other 8051 boards are not drop-in compatible; they would need their own port.</p>
+        <div class="board-points">
+          <div><b>4 keys</b><span>P1.1, P1.7, P1.6, P1.5</span></div>
+          <div><b>4 RGB LEDs</b><span>NeoPixels on P3.4, GRB</span></div>
+          <div><b>CH552G</b><span>8051 core at 16 MHz, 5 V</span></div>
+          <div><b>16 KB flash</b><span>12 KB code · 2 KB configs · 2 KB bootloader</span></div>
+        </div>
+        <p class="small">USB IDs: the engine is <code>1209:0001</code>, the WCH bootloader is <code>4348:55e0</code>. The USB, LED and delay code comes from Stefan Wagner's CH55x projects, via the Push-4's upstream repository.</p>
+      </div>
+      <div class="board-visual reveal" aria-label="Illustration of the Push-4 board">
+        <div class="board-art">
+          <span class="art-usb" aria-hidden="true"></span>
+          <div class="art-chip"><span>CH552G</span><small>8051 · 16 MHz</small></div>
+          <div class="art-keys" aria-hidden="true">
+            <span>1</span><span>2</span><span>3</span><span>4</span>
+          </div>
+          <div class="art-leds" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+          <div class="art-caption"><span>Push-4</span><small>4-key macropad · USB-C</small></div>
+        </div>
+        <div class="art-glow" aria-hidden="true"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ CLOSING -->
+<section class="closing">
+  <div class="container closing-inner reveal">
+    <p class="eyebrow">Ready when you are</p>
+    <h2>Make four keys<br>feel like <em>more.</em></h2>
+    <div class="closing-actions">
+      <a class="btn btn-primary" href="#install">Install Push-4 <span aria-hidden="true">↓</span></a>
+      <a class="btn btn-ghost" href="https://github.com/armand1m/macropad/releases/latest" rel="noopener">Download releases <span aria-hidden="true">↗</span></a>
+      <a class="btn btn-ghost" href="how-it-works.html">Go under the hood</a>
+    </div>
+    <p class="closing-note">Free and open source · <a href="https://github.com/armand1m/macropad" rel="noopener">github.com/armand1m/macropad</a></p>
+  </div>
+</section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="#top" aria-label="Push-4 home">
+          <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          Push-4
+        </a>
+        <p>Firmware and tooling for the Concept &amp; Code Push-4: a four-key macropad with four RGB LEDs and a CH552G.</p>
+        <p>A fixed C engine on the chip, and a Rust toolchain around it: language, compiler, simulator, CLI and language server.</p>
+      </div>
+      <div>
+        <h4>Learn</h4>
+        <ul>
+          <li><a href="#language">The .p4 language</a></li>
+          <li><a href="#editors">Editor setup</a></li>
+          <li><a href="#cli">The push4 CLI</a></li>
+          <li><a href="#flashing">Flash, carefully</a></li>
+          <li><a href="how-it-works.html">How it works, under the hood</a></li>
+          <li><a href="https://github.com/armand1m/macropad#readme" rel="noopener">Full reference in the README</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Project</h4>
+        <ul>
+          <li><a href="https://github.com/armand1m/macropad" rel="noopener">Source code</a></li>
+          <li><a href="https://github.com/armand1m/macropad/releases/latest" rel="noopener">Releases &amp; firmware</a></li>
+          <li><a href="https://github.com/armand1m/macropad/issues" rel="noopener">Issues</a></li>
+          <li><a href="https://github.com/concept-code-design/push-n-turn" rel="noopener">Push-4 hardware upstream</a></li>
+          <li><a href="https://github.com/wagiminator" rel="noopener">CH55x code by Stefan Wagner</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-legal">
+      <span>Push-4 firmware &amp; tooling · MIT OR Apache-2.0</span>
+      <span>Built for a very small chip.</span>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/js/landing.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,160 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Push-4",
+  "scopeName": "source.p4",
+  "fileTypes": ["p4"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#colors" },
+    { "include": "#numbers" },
+    { "include": "#arrow" },
+    { "include": "#sections" },
+    { "include": "#settings" },
+    { "include": "#fields" },
+    { "include": "#triggers" },
+    { "include": "#effects" },
+    { "include": "#actions" },
+    { "include": "#constants" },
+    { "include": "#operators" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.number-sign.p4",
+          "match": "#(?![0-9a-fA-F]{6}(?![A-Za-z0-9_])).*$",
+          "captures": {
+            "0": {
+              "patterns": [
+                {
+                  "name": "keyword.todo.p4",
+                  "match": "\\b(?:TODO|FIXME|XXX|NOTE)\\b"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.p4",
+          "begin": "\"",
+          "end": "\"|$",
+          "patterns": [
+            {
+              "name": "constant.character.escape.p4",
+              "match": "\\\\[nt\"\\\\]"
+            }
+          ]
+        }
+      ]
+    },
+    "colors": {
+      "patterns": [
+        {
+          "name": "constant.other.color.p4",
+          "match": "#[0-9a-fA-F]{6}(?![A-Za-z0-9_])"
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.hex.p4",
+          "match": "\\b0x[0-9a-fA-F]+\\b"
+        },
+        {
+          "name": "constant.numeric.p4",
+          "match": "(?<![A-Za-z0-9_])-?\\d+(?:ms|s|%)?(?![A-Za-z0-9_])"
+        }
+      ]
+    },
+    "arrow": {
+      "patterns": [
+        {
+          "name": "keyword.operator.arrow.p4",
+          "match": "->"
+        }
+      ]
+    },
+    "sections": {
+      "patterns": [
+        {
+          "name": "keyword.control.section.p4",
+          "match": "\\b(?:device|palette|layer|combo)\\b"
+        }
+      ]
+    },
+    "settings": {
+      "patterns": [
+        {
+          "name": "keyword.other.setting.p4",
+          "match": "\\b(?:tapping_term|combo_term|brightness|color|idle|press)\\b"
+        }
+      ]
+    },
+    "fields": {
+      "patterns": [
+        {
+          "name": "keyword.other.binding.p4",
+          "match": "\\b(?:tap|hold|repeat|macro|none)\\b"
+        }
+      ]
+    },
+    "triggers": {
+      "patterns": [
+        {
+          "name": "keyword.other.trigger.p4",
+          "match": "\\b(?:k1|k2|k3|k4)\\b"
+        }
+      ]
+    },
+    "effects": {
+      "patterns": [
+        {
+          "name": "support.function.effect.p4",
+          "match": "\\b(?:off|solid|breathe|rainbow|gradient|none|flash|fade|ripple|dim)\\b"
+        }
+      ]
+    },
+    "actions": {
+      "patterns": [
+        {
+          "name": "keyword.other.action.p4",
+          "match": "\\b(?:media|mouse|type|wait|keydown|keyup|bootloader|click|move|scroll|down|up|next|prev|previous|to|toggle|while)\\b"
+        }
+      ]
+    },
+    "constants": {
+      "patterns": [
+        {
+          "name": "constant.language.p4",
+          "match": "\\b(?:white|black|left|right|middle|cmd|command|gui|win|meta|super|ctrl|control|alt|opt|option|shift|rcmd|rgui|rctrl|ralt|ropt|rshift|enter|return|esc|escape|backspace|tab|space|minus|equal|lbracket|rbracket|backslash|semicolon|quote|grave|comma|period|dot|slash|capslock|printscreen|scrolllock|pause|insert|home|pageup|delete|end|pagedown|play_pause|play|next|prev|previous|stop|eject|fast_forward|rewind|mute|volume_up|volume_down|brightness_up|brightness_down)\\b"
+        },
+        {
+          "name": "constant.language.fkey.p4",
+          "match": "\\bf(?:[1-9]|1[0-9]|2[0-4])\\b"
+        },
+        {
+          "name": "constant.language.key.p4",
+          "match": "(?<=\\+)[a-z0-9](?![A-Za-z0-9_])"
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.p4",
+          "match": "->|[|+]"
+        },
+        {
+          "name": "punctuation.p4",
+          "match": "[{}()\\[\\],]"
+        }
+      ]
+    }
+  }
+}

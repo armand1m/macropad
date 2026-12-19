@@ -4,11 +4,11 @@ mod device;
 mod sim;
 mod wch;
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 use device::Device;
 use p4_blob::*;
-use std::io::IsTerminal;
+use std::io::{BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -35,9 +35,12 @@ enum Cmd {
     /// Upload a config (.p4, or a compiled .bin) live: RAM only, unless --save
     Upload {
         file: PathBuf,
-        /// Also save it to flash, so it survives unplugging (uses one of ~800 flash writes)
+        /// Also save it to config flash, so it survives unplugging (uses one of ~800 saves)
         #[arg(long)]
         save: bool,
+        /// Accept the flash-write warning without asking (for scripts)
+        #[arg(short = 'y', long)]
+        yes: bool,
     },
     /// Upload examples/demo.p4, which exercises every LED effect (RAM only)
     Demo,
@@ -48,8 +51,12 @@ enum Cmd {
         #[arg(long)]
         script: Option<String>,
     },
-    /// Persist the live config to flash (uses one of ~800 flash writes)
-    Save,
+    /// Save the live config to config flash, so it survives unplugging (uses one of ~800 saves)
+    Save {
+        /// Accept the flash-write warning without asking (for scripts)
+        #[arg(short = 'y', long)]
+        yes: bool,
+    },
     /// Read the live config back and check it
     Read {
         /// Write the blob to this file
@@ -63,13 +70,16 @@ enum Cmd {
     /// Reboot into the USB bootloader for a firmware update
     Bootloader,
     /// Update the firmware: reboots the board into its bootloader, then erases,
-    /// writes and verifies. Saved configs are kept. Uses one flash write.
+    /// writes and verifies. Saved configs are kept. Uses one code-flash program cycle.
     FlashFirmware {
-        /// Firmware image, .bin or .ihx (default: firmware/build/push4.bin)
+        /// Firmware image, .bin or .ihx (default: firmware/build/push4.bin in a source checkout)
         file: Option<PathBuf>,
-        /// Only check whether the board already runs this image (writes nothing)
+        /// Only check whether the board already runs this image (writes nothing, never prompts)
         #[arg(long)]
         verify_only: bool,
+        /// Accept the flash-write warning without asking (for scripts)
+        #[arg(short = 'y', long)]
+        yes: bool,
     },
     /// Hex-dump raw code flash, e.g. a config slot at 0x3000 (diagnostics)
     Peek {
@@ -134,13 +144,23 @@ fn main() -> Result<()> {
             std::fs::write(&out, &blob).with_context(|| format!("writing {}", out.display()))?;
             println!("wrote {}: {}", out.display(), summary(&blob));
         }
-        Cmd::Upload { file, save } => {
+        Cmd::Upload { file, save, yes } => {
             let blob = load_config(&file)?;
             let mut d = Device::open()?;
+            if save {
+                let h = d.hello()?;
+                print!("{}", config_save_warning(h.saves, h.slots, true));
+                confirm_flash(yes)?;
+            }
             d.upload(&blob)?;
             println!("uploaded {}: {} (live)", file.display(), summary(&blob));
             if save {
-                println!("saved to flash (save #{})", d.save()?);
+                println!("saved to config flash (save #{})", d.save()?);
+            } else {
+                println!(
+                    "RAM only: the flash was not touched. Unplug the board or run `push4 load-default` to undo it."
+                );
+                println!("To keep it, run `push4 save` (writes one config-flash slot; asks first).");
             }
         }
         Cmd::Demo => {
@@ -153,9 +173,12 @@ fn main() -> Result<()> {
                 blob.len()
             );
         }
-        Cmd::Save => {
+        Cmd::Save { yes } => {
             let mut d = Device::open()?;
-            println!("saved to flash (save #{})", d.save()?);
+            let h = d.hello()?;
+            print!("{}", config_save_warning(h.saves, h.slots, false));
+            confirm_flash(yes)?;
+            println!("saved to config flash (save #{})", d.save()?);
         }
         Cmd::Read { out } => {
             let mut d = Device::open()?;
@@ -186,7 +209,7 @@ fn main() -> Result<()> {
             Device::open()?.simple(proto::CMD_BOOTLOADER)?;
             println!("rebooting into the bootloader");
         }
-        Cmd::FlashFirmware { file, verify_only } => flash_firmware(file, verify_only)?,
+        Cmd::FlashFirmware { file, verify_only, yes } => flash_firmware(file, verify_only, yes)?,
     }
     Ok(())
 }
@@ -221,11 +244,91 @@ fn summary(blob: &[u8]) -> String {
     )
 }
 
-fn flash_firmware(file: Option<PathBuf>, verify_only: bool) -> Result<()> {
-    use std::io::Write;
-    let path = file.unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../firmware/build/push4.bin"));
+/// Explain a config-flash save in plain words: what is written, what it costs and
+/// what the alternative is. Printed before the confirmation prompt.
+fn config_save_warning(saves: u16, slots: u8, upload_too: bool) -> String {
+    let slots = if slots == 0 { 4 } else { slots };
+    let total = u32::from(slots) * 200;
+    let mut out = String::from("About to write to config flash (not a firmware update):\n");
+    if upload_too {
+        out.push_str("  • First uploads the config to RAM so it becomes live now.\n");
+    }
+    out.push_str(&format!("  • Saves the live config into the next of {slots} config-flash slots at 0x3000-0x37FF.\n"));
+    out.push_str("  • It will survive unplugging and firmware updates; this is not the engine firmware.\n");
+    out.push_str(&format!(
+        "  • Wear: one config-flash save. The board has saved {saves} times so far; {slots} slots at the rated ~200 cycles each give about {total} saves.\n"
+    ));
+    out.push_str(
+        "  • Want no flash wear at all? Use `push4 upload FILE` without `--save` (RAM only, undone by unplugging).\n",
+    );
+    out
+}
+
+fn firmware_update_warning(path: &Path, bytes: usize) -> String {
+    format!(
+        "About to update the engine firmware: {}\n\
+         \x20 • Image: {bytes} bytes, written to code flash at 0x0000-0x2FFF (the 12 KB code area).\n\
+         \x20 • Wear: one code-flash program cycle. The CH552 is rated for about 200 program cycles.\n\
+         \x20 • Saved configs in the 4 config-flash slots at 0x3000-0x37FF are kept. The bootloader at 0x3800 is untouched.\n\
+         \x20 • The board reboots into its bootloader, writes, verifies and restarts. Layout changes never need this.\n\
+         \x20 • To check what is installed without writing, use `push4 flash-firmware --verify-only`.\n",
+        path.display()
+    )
+}
+
+/// Ask before a flash write. `--yes` skips the prompt; a non-interactive shell
+/// refuses instead of hanging or silently writing.
+fn confirm_flash_with(
+    assume_yes: bool,
+    interactive: bool,
+    reader: &mut impl BufRead,
+    writer: &mut impl Write,
+) -> Result<()> {
+    if assume_yes {
+        return Ok(());
+    }
+    if !interactive {
+        bail!("refusing to write flash from a non-interactive shell; nothing was written. Re-run with --yes if this is intended.");
+    }
+    write!(writer, "Continue and write to flash? [y/N] ")?;
+    writer.flush()?;
+    let mut answer = String::new();
+    reader.read_line(&mut answer)?;
+    match answer.trim().to_ascii_lowercase().as_str() {
+        "y" | "yes" => Ok(()),
+        _ => bail!("cancelled; nothing was written to flash."),
+    }
+}
+
+fn confirm_flash(assume_yes: bool) -> Result<()> {
+    let stdin = std::io::stdin();
+    let interactive = stdin.is_terminal();
+    confirm_flash_with(assume_yes, interactive, &mut stdin.lock(), &mut std::io::stdout())
+}
+
+fn flash_firmware(file: Option<PathBuf>, verify_only: bool, yes: bool) -> Result<()> {
+    let path = match file {
+        Some(path) => path,
+        None => {
+            let local = PathBuf::from("firmware/build/push4.bin");
+            if local.is_file() {
+                local
+            } else {
+                bail!(
+                    "no firmware image given and firmware/build/push4.bin was not found.\n\
+                     Download push4-firmware.bin from https://github.com/armand1m/macropad/releases/latest, \
+                     or build it with `make -C firmware`, then run `push4 flash-firmware PATH`."
+                );
+            }
+        }
+    };
     let image = wch::load_image(&path)?;
-    println!("{}: {} bytes", path.display(), image.len());
+    if verify_only {
+        println!("{}: {} bytes (verify only; nothing will be written)", path.display(), image.len());
+    } else {
+        print!("{}", firmware_update_warning(&path, image.len()));
+        confirm_flash(yes)?;
+    }
 
     match Device::open() {
         Ok(mut d) => {
@@ -294,10 +397,75 @@ fn parse_addr(s: &str) -> std::result::Result<u16, String> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use std::io::Cursor;
+
     #[test]
     fn demo_config_fits_and_verifies() {
         let blob = p4_lang::demo_config().encode().unwrap();
         assert!(blob.len() <= p4_blob::MAX_BLOB);
         p4_blob::verify(&blob).unwrap();
+    }
+
+    #[test]
+    fn confirm_accepts_only_yes_on_an_interactive_prompt() {
+        for answer in ["y\n", "yes\n", " Y \n"] {
+            let mut out = Vec::new();
+            confirm_flash_with(false, true, &mut Cursor::new(answer), &mut out).unwrap();
+            assert_eq!(String::from_utf8(out).unwrap(), "Continue and write to flash? [y/N] ");
+        }
+        for answer in ["", "\n", "n\n", "no\n", "maybe\n"] {
+            let mut out = Vec::new();
+            let err = confirm_flash_with(false, true, &mut Cursor::new(answer), &mut out).unwrap_err().to_string();
+            assert!(err.contains("cancelled"), "{err}");
+            assert!(String::from_utf8(out).unwrap().contains("[y/N]"));
+        }
+    }
+
+    #[test]
+    fn confirm_refuses_noninteractive_without_yes_and_yes_skips_the_prompt() {
+        let mut out = Vec::new();
+        let err = confirm_flash_with(false, false, &mut Cursor::new("y\n"), &mut out).unwrap_err().to_string();
+        assert!(err.contains("non-interactive") && err.contains("--yes"), "{err}");
+        assert!(out.is_empty(), "no prompt is printed when stdin is not a terminal");
+
+        let mut out = Vec::new();
+        confirm_flash_with(true, false, &mut Cursor::new(""), &mut out).unwrap();
+        assert!(out.is_empty());
+        confirm_flash_with(true, true, &mut Cursor::new("n\n"), &mut out).unwrap();
+        assert!(out.is_empty(), "--yes neither prompts nor reads an answer");
+    }
+
+    #[test]
+    fn config_save_warning_names_the_region_wear_and_ram_alternative() {
+        let text = config_save_warning(17, 4, true);
+        assert!(text.contains("not a firmware update"));
+        assert!(text.contains("First uploads the config to RAM"));
+        assert!(text.contains("0x3000-0x37FF"));
+        assert!(text.contains("about 800 saves"));
+        assert!(text.contains("saved 17 times"));
+        assert!(text.contains("RAM only"));
+        assert!(!config_save_warning(0, 0, false).contains("First uploads"));
+    }
+
+    #[test]
+    fn firmware_warning_names_code_flash_wear_and_preserved_configs() {
+        let text = firmware_update_warning(Path::new("firmware/build/push4.bin"), 10_761);
+        assert!(text.contains("firmware/build/push4.bin"));
+        assert!(text.contains("10761 bytes"));
+        assert!(text.contains("0x0000-0x2FFF"));
+        assert!(text.contains("one code-flash program cycle"));
+        assert!(text.contains("about 200 program cycles"));
+        assert!(text.contains("0x3000-0x37FF are kept"));
+        assert!(text.contains("0x3800 is untouched"));
+        assert!(text.contains("--verify-only"));
+    }
+
+    #[test]
+    fn missing_firmware_default_is_actionable_and_never_guesses_the_build_machine_path() {
+        let err = flash_firmware(None, true, true).unwrap_err().to_string();
+        assert!(err.contains("no firmware image given"), "{err}");
+        assert!(err.contains("releases/latest"), "{err}");
+        assert!(!err.contains("/Users/"), "must not mention the build machine's source tree: {err}");
     }
 }

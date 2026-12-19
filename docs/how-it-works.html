@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How Push-4 works — under the hood</title>
+<meta name="description" content="An interactive explainer of the Push-4 firmware: press the simulated keys to see the real config bytes run, hover a config line to see what it compiles to, preview the LED effects, and see how flash wear works.">
+<meta name="theme-color" content="#0c0d12">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230c0d12'/%3E%3Crect x='6' y='6' width='8' height='8' rx='2' fill='%2358c4dd'/%3E%3Crect x='18' y='6' width='8' height='8' rx='2' fill='%23f4d35e'/%3E%3Crect x='6' y='18' width='8' height='8' rx='2' fill='%235cd0b3'/%3E%3Crect x='18' y='18' width='8' height='8' rx='2' fill='%23ff79c6'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/css/base.css">
+<style>
+:root{color-scheme:dark;--bg:#0e0f13;--bg2:#16181e;--bg3:#1e2129;--ink:#ece9e1;--dim:#a6a8b0;--line:#3a3e4a;
+--blue:#58c4dd;--gold:#f4d35e;--teal:#5cd0b3;--red:#fc6255;--pink:#ff79c6;--violet:#b48cff}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:84px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Source Sans 3",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"STIX Two Text",Georgia,serif;font-weight:600;line-height:1.08;margin:0 0 .5em}
+h1{font-size:clamp(36px,5vw,54px)}
+h2{font-size:clamp(30px,3.6vw,42px);margin-top:.2em}
+h3{font-size:22px;margin-top:1.2em}
+p{margin:.6em 0;max-width:68ch}
+em{font-family:"STIX Two Text",Georgia,serif;font-style:italic;font-size:1.05em}
+a{color:var(--blue)}
+code,kbd,.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.86em}
+code{color:var(--gold)}
+pre,.scroll{overflow-x:auto}
+.band{padding-block:clamp(36px,5vw,72px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.band>*{max-width:1240px;margin-inline:auto}
+.alt{background:var(--bg2)}
+.rust{color:var(--blue)}.c{color:var(--gold)}.data{color:var(--teal)}.warn{color:var(--red)}
+.lede{font-size:19px;color:var(--ink)}
+.muted{color:var(--dim)}
+.small{font-size:14px;color:var(--dim)}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:start}
+@media(max-width:860px){.grid2{grid-template-columns:minmax(0,1fr)}}
+nav.scroll{display:flex;gap:6px 22px;white-space:nowrap;padding:14px max(5vw,16px);border-bottom:1px solid var(--line);font-size:15px}
+nav.scroll a{color:var(--dim);text-decoration:none;flex:none}
+nav.scroll a:hover,nav.scroll a:focus-visible{color:var(--ink)}
+button,input{font:inherit}
+button{background:var(--bg3);color:var(--ink);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 16px;cursor:pointer}
+button:focus-visible,input:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+
+/* hero board */
+.hero{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:clamp(24px,4vw,64px);align-items:center}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}}
+.board{position:relative;background:radial-gradient(120% 90% at 30% 10%,#23262f,#121318);border:1px solid #2c303a;border-radius:26px;padding:clamp(18px,3vw,34px);box-shadow:0 30px 60px -30px #000,inset 0 1px 0 #ffffff14}
+.usbc{position:absolute;top:-14px;left:50%;translate:-50% 0;width:64px;height:20px;border-radius:8px;background:linear-gradient(#cfd3da,#7d838e);box-shadow:inset 0 -3px 0 #0005}
+.usbc::after{content:"";position:absolute;inset:6px 10px;border-radius:4px;background:#1b1d22}
+.chipline{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--dim);margin-bottom:14px;gap:10px;flex-wrap:wrap}
+.chip{font-family:"JetBrains Mono",monospace;font-size:12px;background:#08090b;border:1px solid #2a2d35;color:#c9ccd3;padding:4px 10px;border-radius:4px}
+.keys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(8px,2vw,18px)}
+.key{display:flex;flex-direction:column;align-items:center;gap:10px}
+.led{width:18px;height:18px;border-radius:5px;background:#000;border:1px solid #333;transition:none}
+.cap{width:100%;aspect-ratio:1;border-radius:14px;border:1px solid #3a3e48;background:linear-gradient(160deg,#3a3e48,#22252c);color:var(--ink);display:flex;flex-direction:column;justify-content:center;align-items:center;padding:6px;box-shadow:0 6px 0 #0a0b0e,0 8px 14px #0008;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer;min-height:64px;font-size:clamp(12px,1.6vw,16px);line-height:1.15;text-align:center}
+.cap.down{translate:0 5px;box-shadow:0 1px 0 #0a0b0e,0 2px 6px #0008}
+.cap b{font-family:"STIX Two Text",serif;font-weight:600;font-size:1.15em}
+.cap span{font-size:.78em;color:var(--dim)}
+.hold{height:4px;width:100%;background:#2a2d35;border-radius:2px;overflow:hidden}
+.hold i{display:block;height:100%;width:0;background:var(--gold)}
+.readout{display:flex;align-items:center;gap:12px;margin:18px 0 8px;flex-wrap:wrap}
+.sw{width:16px;height:16px;border-radius:4px;display:inline-block;vertical-align:-2px}
+.log{font-family:"JetBrains Mono",monospace;font-size:13px;background:#08090b;border:1px solid #23262e;border-radius:12px;padding:12px 14px;min-height:150px;color:#c9ccd3}
+.log div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.log .t{color:#666b77}
+.log .k{color:var(--gold)}.log .m{color:var(--teal)}.log .l{color:var(--blue)}.log .b{color:var(--red)}
+
+/* pipeline svg */
+figure{margin:24px 0}
+figcaption{font-size:15px;color:var(--dim);margin-top:10px;max-width:80ch}
+svg text{font-family:"Source Sans 3",sans-serif}
+.dash{stroke-dasharray:6 8;animation:flow 1.2s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-28}}
+
+/* status steps */
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:2px;margin-top:22px}
+.step{background:var(--bg3);padding:18px 18px 20px}
+.step .n{font-family:"STIX Two Text",serif;font-size:34px;line-height:1}
+.step h3{font-size:19px;margin:.5em 0 .3em}
+.step p{font-size:15px;color:var(--dim);margin:0}
+.tag{display:inline-block;font-size:13px;border-radius:99px;padding:1px 10px;margin-top:10px}
+.tag.ok{background:#5cd0b322;color:var(--teal)}.tag.part{background:#f4d35e22;color:var(--gold)}.tag.todo{background:#ffffff12;color:var(--dim)}
+
+/* bars */
+.bars{display:grid;gap:7px;margin-top:14px}
+.bar{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 5.5em;gap:10px;align-items:center;font-size:15px}
+.bar .tr{height:20px;background:#ffffff0d;border-radius:3px;overflow:hidden}
+.bar .tr i{display:block;height:100%}
+.bar .v{font-family:"JetBrains Mono",monospace;font-size:13px;text-align:right;color:var(--dim)}
+.big{font-family:"STIX Two Text",serif;font-size:clamp(40px,6vw,64px);line-height:1}
+
+/* memory map */
+.mm{display:flex;height:46px;border-radius:6px;overflow:hidden;margin:8px 0 4px;border:1px solid var(--line)}
+.mm div{display:flex;align-items:center;justify-content:center;font-size:12.5px;color:#0e0f13;font-weight:600;overflow:hidden;white-space:nowrap;padding:0 4px}
+.mmk{display:flex;justify-content:space-between;font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--dim)}
+
+/* dsl + hex */
+.src{font-family:"JetBrains Mono",monospace;font-size:13.5px;line-height:1.65;background:#08090b;border:1px solid #23262e;border-radius:12px;padding:12px 0;overflow-x:auto}
+.src div{padding:0 14px;white-space:pre;border-left:3px solid transparent;cursor:default}
+.src div[data-ref]{cursor:pointer}
+.src div.on{background:#58c4dd1c;border-left-color:var(--blue)}
+.kw{color:var(--blue)}.nm{color:var(--gold)}.cm{color:#6b7080}.num{color:var(--teal)}.op{color:var(--pink)}
+.cs{display:inline-block;width:.8em;height:.8em;border-radius:2px;margin-left:4px;vertical-align:-1px}
+.hex{font-family:"JetBrains Mono",monospace;font-size:13px;background:#08090b;border:1px solid #23262e;border-radius:12px;padding:12px 14px;overflow-x:auto}
+.hr{display:flex;gap:4px;white-space:nowrap}
+.hr .o{color:#555a66;width:3.2em;flex:none}
+.hr b{font-weight:400;width:1.9em;text-align:center;border-radius:3px;flex:none;cursor:pointer}
+.k-h{color:var(--red)}.k-l{color:var(--gold)}.k-b{color:var(--violet)}.k-p{color:var(--teal)}
+.hr b.on{background:#fff;color:#0e0f13}
+.info{min-height:3.4em;margin-top:10px;font-size:15px;padding:10px 14px;border-radius:10px;background:var(--bg3)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;margin:10px 0}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:currentColor}
+.err{font-family:"JetBrains Mono",monospace;font-size:13px;background:#08090b;border:1px solid #23262e;border-radius:12px;padding:14px;white-space:pre;overflow-x:auto;line-height:1.5}
+
+/* loop */
+.loop{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:2px;margin:18px 0}
+.loop div{background:var(--bg3);padding:14px}
+.loop b{display:block;font-family:"STIX Two Text",serif;font-size:19px}
+.loop span{font-size:14px;color:var(--dim)}
+.tl{position:relative;height:56px;margin:18px 0 6px;border-radius:6px;overflow:hidden;display:flex}
+.tl div{height:100%;display:flex;align-items:center;padding-left:8px;font-size:13px;color:#0e0f13;font-weight:600;white-space:nowrap;overflow:hidden}
+.tl .cur{position:absolute;top:0;bottom:0;width:3px;background:#fff;padding:0;box-shadow:0 0 0 1px #000}
+input[type=range]{width:100%;accent-color:var(--gold);min-height:44px}
+.out{font-family:"STIX Two Text",serif;font-size:22px;min-height:2.6em}
+
+/* led gallery */
+.fx{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:2px}
+.fx div{background:var(--bg3);padding:16px}
+.fx .row{display:flex;gap:10px;margin:4px 0 10px}
+.fx .row i{width:26px;height:26px;border-radius:7px;background:#000;border:1px solid #333}
+.fx b{font-family:"STIX Two Text",serif;font-size:19px;font-weight:600}
+.fx p{font-size:14px;color:var(--dim);margin:.2em 0 0}
+.feat{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:4px 32px;margin-top:12px}
+.feat p{margin:.35em 0;font-size:16px}
+.feat b{color:var(--ink)}
+
+/* longevity */
+.ctl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 28px}
+@media(max-width:600px){.ctl{grid-template-columns:minmax(0,1fr)}}
+.ctl label{font-size:15px;color:var(--dim)}
+.ctl output{font-family:"STIX Two Text",serif;font-size:22px;color:var(--ink);display:block}
+.life{display:grid;gap:12px;margin-top:20px}
+.life .r{display:grid;grid-template-columns:minmax(0,17em) minmax(0,1fr) 7.5em;gap:12px;align-items:center}
+@media(max-width:700px){.life .r{grid-template-columns:minmax(0,1fr) 7em}.life .r .tr{grid-column:1/-1;order:3}}
+.life .nm2{font-size:15px;line-height:1.3}
+.life .nm2 small{display:block;color:var(--dim);font-size:13px}
+.life .tr{height:22px;background:#ffffff0d;border-radius:3px;overflow:hidden}
+.life .tr i{display:block;height:100%;transition:width .25s}
+.life .yr{font-family:"STIX Two Text",serif;font-size:19px;text-align:right}
+.life .me .nm2{color:var(--gold)}
+.callout{border-left:3px solid var(--gold);padding:4px 0 4px 16px;margin:18px 0}
+@media (prefers-reduced-motion:reduce){.dash{animation:none}.life .tr i{transition:none}}
+footer{font-size:14px;color:var(--dim)}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header always-solid">
+  <div class="container inner">
+    <a class="brand" href="index.html" aria-label="Push-4 home">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      Push-4
+    </a>
+    <nav class="site-nav" aria-label="Site">
+      <a href="index.html#idea">The idea</a>
+      <a href="index.html#language">Language</a>
+      <a href="index.html#editors">Editors</a>
+      <a href="index.html#cli">CLI</a>
+      <a href="index.html#flashing">Flashing</a>
+      <a href="how-it-works.html" aria-current="page">Under the hood</a>
+      <a class="nav-github" href="https://github.com/armand1m/macropad" rel="noopener">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<header class="band">
+<div class="hero">
+  <div>
+    <p class="eyebrow">Under the hood</p>
+    <h1>Push-4, down to the bytes</h1>
+    <p class="lede">Four keys, four LEDs and an 8-bit chip with 1 KB of RAM. The firmware is a small <em>engine</em> that runs a 275-byte config. Rust builds that config on your computer, C runs it on the chip, and USB connects the two.</p>
+    <p class="muted">The macropad on the right is live. It reads <span class="data">the real config bytes</span> the chip boots with and follows the engine's rules. Tap a key, or press <kbd>1</kbd>–<kbd>4</kbd>. Tap key 4 to change layer; hold it to watch the bootloader timer. New here? Start with the <a href="index.html">landing page</a>.</p>
+  </div>
+  <div>
+    <div class="board" id="board">
+      <div class="usbc" aria-hidden="true"></div>
+      <div class="chipline"><span class="chip">CH552G · 8051 · 16 MHz</span><span>NeoPixels on P3.4 · keys on P1.1 P1.7 P1.6 P1.5</span></div>
+      <div class="keys" id="keys"></div>
+      <div class="readout"><span class="sw" id="lsw"></span><span>Layer <b id="lnum">0</b>: <b id="lname">media</b></span><span class="small" id="lstate"></span></div>
+      <div class="log" id="log" aria-live="polite"></div>
+    </div>
+  </div>
+</div>
+</header>
+
+<nav class="scroll" aria-label="On this page">
+  <a href="#system">The system</a><a href="#rust-c">Rust vs C</a><a href="#dsl">The DSL</a><a href="#engine">The engine</a><a href="#features">Features</a><a href="#longevity">Chip longevity</a>
+</nav>
+
+<section class="band" id="system">
+  <h2>One file in, behaviour out</h2>
+  <p>Before, each keymap change meant editing C and reflashing the chip. Now the chip runs a fixed <span class="c">engine</span>, and everything you'd want to change is <span class="data">data</span>. The <span class="rust">Rust</span> toolchain turns a description into that data and sends it over USB. No bootloader, no reflash.</p>
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 1000 330" role="img" aria-label="Rust on the Mac compiles a config into a 275-byte blob and sends it over USB feature reports; C on the chip stores it in RAM, and the engine turns key presses into HID reports and LED colours." style="width:100%;min-width:760px;height:auto;display:block">
+      <defs>
+        <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a6a8b0"/></marker>
+      </defs>
+      <text x="10" y="22" fill="var(--blue)" font-size="15" font-weight="600">Your Mac · Rust</text>
+      <text x="10" y="186" fill="var(--gold)" font-size="15" font-weight="600">CH552G · C, compiled with SDCC</text>
+      <g font-size="14" fill="var(--ink)" text-anchor="middle">
+        <rect x="10" y="40" width="160" height="58" rx="8" fill="none" stroke="var(--blue)" stroke-dasharray="5 5"/>
+        <text x="90" y="65">layout.p4</text><text x="90" y="84" fill="var(--dim)" font-size="12">your file</text>
+        <rect x="210" y="40" width="160" height="58" rx="8" fill="none" stroke="var(--blue)" stroke-dasharray="5 5"/>
+        <text x="290" y="65">p4-lang</text><text x="290" y="84" fill="var(--dim)" font-size="12">parse · check · lower</text>
+        <rect x="410" y="40" width="160" height="58" rx="8" fill="#58c4dd14" stroke="var(--blue)"/>
+        <text x="490" y="65">Config</text><text x="490" y="84" fill="var(--dim)" font-size="12">typed Rust structs</text>
+        <rect x="610" y="40" width="160" height="58" rx="8" fill="#58c4dd14" stroke="var(--blue)"/>
+        <text x="690" y="65">p4-blob</text><text x="690" y="84" fill="var(--dim)" font-size="12">encode · dedupe · CRC</text>
+        <rect x="810" y="40" width="170" height="58" rx="8" fill="#58c4dd14" stroke="var(--blue)"/>
+        <text x="895" y="65">push4 CLI</text><text x="895" y="84" fill="var(--dim)" font-size="12">check · sim · upload</text>
+
+        <rect x="810" y="200" width="170" height="58" rx="8" fill="#f4d35e14" stroke="var(--gold)"/>
+        <text x="895" y="225">proto.c</text><text x="895" y="244" fill="var(--dim)" font-size="12">mailbox · CRC check</text>
+        <rect x="610" y="200" width="160" height="58" rx="8" fill="#5cd0b314" stroke="var(--teal)"/>
+        <text x="690" y="225">cfg[] in xRAM</text><text x="690" y="244" fill="var(--dim)" font-size="12">≤ 508 bytes</text>
+        <rect x="410" y="200" width="160" height="58" rx="8" fill="#f4d35e14" stroke="var(--gold)"/>
+        <text x="490" y="225">engine.c</text><text x="490" y="244" fill="var(--dim)" font-size="12">runs every 5 ms</text>
+        <rect x="210" y="200" width="160" height="58" rx="8" fill="#f4d35e14" stroke="var(--gold)"/>
+        <text x="290" y="225">HID reports</text><text x="290" y="244" fill="var(--dim)" font-size="12">keyboard · media · mouse</text>
+        <rect x="10" y="200" width="160" height="58" rx="8" fill="#f4d35e14" stroke="var(--gold)"/>
+        <text x="90" y="225">4 NeoPixels</text><text x="90" y="244" fill="var(--dim)" font-size="12">GRB on P3.4</text>
+        <rect x="410" y="290" width="160" height="32" rx="6" fill="none" stroke="var(--line)"/>
+        <text x="490" y="311" font-size="13">4 key switches</text>
+      </g>
+      <g stroke="#a6a8b0" stroke-width="1.5" fill="none" marker-end="url(#ar)">
+        <line x1="172" y1="69" x2="206" y2="69"/><line x1="372" y1="69" x2="406" y2="69"/><line x1="572" y1="69" x2="606" y2="69"/><line x1="772" y1="69" x2="806" y2="69"/>
+        <line x1="806" y1="229" x2="774" y2="229"/><line x1="606" y1="229" x2="574" y2="229"/><line x1="406" y1="229" x2="374" y2="229"/>
+        <path d="M430 262 Q 300 280 90 262"/>
+        <line x1="490" y1="288" x2="490" y2="262"/>
+        <path d="M290 198 C 290 165 320 150 380 150 L 885 150"/>
+      </g>
+      <line x1="895" y1="100" x2="895" y2="196" stroke="var(--teal)" stroke-width="3" class="dash"/>
+      <g font-size="12" fill="var(--dim)">
+        <text x="905" y="140">USB · 64-byte feature reports</text>
+        <text x="905" y="156">in 59-byte chunks, on EP0</text>
+        <text x="560" y="143" fill="var(--dim)">key presses go back to macOS on the same cable</text>
+        <text x="789" y="60" fill="var(--teal)" font-size="12" text-anchor="middle">275 B</text>
+      </g>
+    </svg>
+    </div>
+    <figcaption>Blue runs on your computer, gold runs on the chip, teal is config data. The cable carries the config down and key presses back up on two separate USB interfaces. <code>push4 check</code> and <code>push4 sim</code> use the same Rust crates and C engine before a board is ever involved.</figcaption>
+  </figure>
+</section>
+
+<section class="band" id="rust-c">
+  <h2>Rust off the chip, C on it</h2>
+  <div class="grid2">
+    <div>
+      <p>The CH552 has an <b>8051 core</b>, an instruction set from 1980. rustc gets its machine code from LLVM, and LLVM has no 8051 backend, upstream or maintained elsewhere. So the code on the chip is C, compiled by SDCC, and Rust does everything else.</p>
+      <p>The two halves still can't drift apart. <span class="rust">p4-blob</span> is the single definition of the format, and it <em>writes the C header</em> the firmware includes: every opcode, offset and limit in <code>blob_format.h</code>, plus the built-in default config as a C array. If you change the format in Rust, the C build picks up the change. A test fails if the checked-in C files are out of date.</p>
+      <p>Running Rust directly on the chip was explored too, through C and SDCC. It is documented in <code>research/rust-on-8051/</code>, and rejected for now: the 256-byte stack and the 8051's separate memory spaces cost more than they buy. Everything around the chip stays Rust.</p>
+    </div>
+    <div>
+      <h3 class="c" style="margin-top:0">C on the chip · 10,761 of 12,288 bytes</h3>
+      <div class="bars" id="cbars"></div>
+      <p class="small">Code bytes per module, from SDCC's object files (measured December 2026). The engine is over half the firmware. USB, LED and delay code comes from Stefan Wagner's CH55x work, via Concept &amp; Code's repository.</p>
+    </div>
+  </div>
+  <h3>Where everything lives on the chip</h3>
+  <p class="small" style="margin-top:0">Code flash, 16 KB</p>
+  <div class="mm" id="mmflash"></div>
+  <div class="mmk" style="position:relative;height:1.4em"><span>0x0000</span><span style="position:absolute;left:75%;translate:-50% 0">0x3000</span><span style="position:absolute;right:0">0x4000</span></div>
+  <p class="small">RAM: 1 KB of xRAM, with 751 of the 768 available bytes used for variables (including the 508-byte live config buffer); USB buffers sit below that. The 256 B of internal RAM is full, and the stack keeps 141 B of headroom.</p>
+</section>
+
+<section class="band alt" id="dsl">
+  <h2>The DSL: a line of text becomes a few bytes</h2>
+  <p>Below is the built-in default layout, <code>examples/default.p4</code>, compiled by <code>p4-lang</code>. The bytes on the right are the <b>actual</b> 275-byte config the chip boots with. Point at a line to see the bytes it compiles to, or at a byte to see what it means.</p>
+  <div class="grid2">
+    <div><div class="src" id="src"></div>
+      <p class="small">The source on the left is a real, compilable config. The compiler checks every name and limit against the chip, and <code>p4-blob</code> encodes exactly these bytes.</p></div>
+    <div>
+      <div class="legend"><span class="k-h">header</span><span class="k-l">layer records</span><span class="k-b">bindings</span><span class="k-p">programs</span></div>
+      <div class="hex" id="hex"></div>
+      <div class="info" id="info">Point at a line or a byte.</div>
+    </div>
+  </div>
+  <h3>How the pieces fit</h3>
+  <div class="loop" id="pipe"></div>
+  <p>Four ideas keep the config small enough for a chip with 1 KB of RAM:</p>
+  <div class="feat">
+    <p><b>Fixed tables up front.</b> A 12-byte header, then one 24-byte record per layer: color, idle effect, press effect, and four 2-byte pointers to bindings. The engine reaches any key by multiplication alone.</p>
+    <p><b>Bindings point at programs.</b> A simple binding has a press program and a release program. A tap-hold binding has four: tap and hold, each with press and release.</p>
+    <p><b>Programs are bytecode.</b> 14 opcodes like <code>MEDIA_DOWN 0x00CD</code>, <code>WAIT 250</code> and <code>LAYER next</code>. A macro is just a longer program. <code>WAIT</code> pauses one program without blocking the others.</p>
+    <p><b>Identical pieces are stored once.</b> The six media keys share one <code>MEDIA_UP</code> program, and key 4's binding is shared by all four layers. That took the default from 348 to 275 bytes.</p>
+  </div>
+  <h3>Errors you'll get from the compiler</h3>
+  <p>The checker knows the chip's limits, so mistakes surface on your Mac, with the exact line and column, before anything is sent to the board:</p>
+  <div class="err" id="err"><span class="warn">Error</span>: unknown key `copy`
+   ╭─[ layout.p4:2:10 ]
+   │
+ 2 │   k1 cmd+copy
+   │          ──┬─
+   │            ╰─── not a key name
+   │
+   │ <span class="rust">Help</span>: did you mean `cmd+c`?
+───╯
+<span class="warn">Error</span>: unknown media key `mutee`
+   ╭─[ layout.p4:3:12 ]
+   │
+ 3 │   k2 media mutee
+   │            ──┬──
+   │              ╰──── not a media key
+   │
+   │ <span class="rust">Help</span>: did you mean `mute`?
+───╯
+<span class="warn">Error</span>: no layer named `nowhere`
+   ╭─[ layout.p4:4:15 ]
+   │
+ 4 │   k3 layer to nowhere
+   │               ───┬───
+   │                  ╰───── unknown layer
+   │
+   │ <span class="rust">Help</span>: layers: media
+───╯</div>
+  <p class="small">The same diagnostics appear as you type in VS Code, Neovim and Vim through <code>p4-lsp</code>.</p>
+</section>
+
+<section class="band" id="engine">
+  <h2>The engine wakes every 5 milliseconds</h2>
+  <p>There's no operating system on the chip, just one loop. Every 5 ms tick, it reads the switches, checks for an upload, and moves every key and every running program one step forward. Each program runs until it hits a <code>WAIT</code>, then gives the chip back. That's how a 3-second macro can run while the other keys still respond.</p>
+  <div class="loop" id="loop"></div>
+  <h3>Tap or hold: the clock decides</h3>
+  <p>Key 4 is a tap-hold key. When it goes down, the engine doesn't act yet: it starts counting ticks. Release it before the <b>tapping term</b> (40 ticks = 200 ms) and it's a tap. Keep holding and the hold program starts. In the default config, that program waits 3 seconds and then jumps to the USB bootloader. Letting go early kills the program, so nothing happens. Drag to choose how long you hold the key:</p>
+  <label for="hold" class="small">Hold duration</label>
+  <input type="range" id="hold" min="0" max="4000" step="10" value="120">
+  <div class="tl" id="tl"></div>
+  <div class="out" id="holdout"></div>
+  <p class="small">Combos work the same way: when a key that belongs to a combo goes down, the engine holds it back for the combo window (10 ticks = 50 ms). If the other key arrives in time, the combo fires. If not, the held keys are replayed as normal presses.</p>
+</section>
+
+<section class="band alt" id="features">
+  <h2>What the engine can do</h2>
+  <p>Each layer picks one idle effect for its resting glow and one press effect drawn on top. Both are a kind byte plus speed, color and parameter, and the engine computes them with 8- and 16-bit integer math only: no floats, no 32-bit numbers.</p>
+  <h3>Idle effects</h3>
+  <div class="fx" id="fxidle"></div>
+  <h3>Press effects <span class="small">(key 2 is pressed every 1.6 s)</span></h3>
+  <div class="fx" id="fxpress"></div>
+  <h3>Actions and behaviours</h3>
+  <div class="feat">
+    <p><b>Keyboard shortcuts:</b> any key with any of the 8 modifiers, pressed, released or tapped.</p>
+    <p><b>Media and system keys:</b> any 16-bit consumer usage: play, volume, brightness.</p>
+    <p><b>Mouse:</b> buttons, movement and scroll wheel, with <em>repeat while held</em> for smooth motion.</p>
+    <p><b>Type text:</b> up to 255 characters, US layout, one character per tick.</p>
+    <p><b>Macros:</b> any sequence of the above, with waits in 5 ms steps.</p>
+    <p><b>Layers:</b> next, previous, go to, toggle, and momentary <em>while held</em>. Up to 16.</p>
+    <p><b>Tap-hold and combos:</b> two actions on one key, and chords of up to 4 keys (8 combos max).</p>
+    <p><b>Live control:</b> upload, read back, save, load default, identify (white blink), bootloader. Everything goes through the vendor USB interface, so macOS asks for no keyboard permission.</p>
+  </div>
+</section>
+
+<section class="band" id="longevity">
+  <h2>Flash wear is the chip's real lifespan</h2>
+  <div class="grid2">
+    <div>
+      <p>Pressing keys and lighting LEDs wears nothing out. Writing flash does. WCH's datasheet rates the CH552's code flash for only <b class="warn">about 200 program cycles</b>, which is very low. Most microcontrollers are rated for 10,000 or more. The 128-byte data flash is rated for 10,000, but it's too small to hold a 275-byte config.</p>
+      <p>That number shaped the design:</p>
+      <p><b>Uploads go to RAM.</b> They're unlimited and instant, and cost zero flash cycles, but they're lost when you unplug. Editing and watching for changes uses this path.</p>
+      <p><b>Saving is a separate command.</b> <code>push4 save</code> writes to the next of 4 slots in a ring, so each slot takes one write in four saves, for about 800 saves in total. A save identical to what's stored is skipped. The data goes in first and the slot's sequence number last, so a half-written save never wins at boot.</p>
+      <p><b>Firmware updates are rare again.</b> The first firmware needed a full reflash for every keymap change. Now firmware is only reflashed when the engine itself changes, and <code>push4 flash-firmware</code> erases only the code area, so saved layouts survive.</p>
+    </div>
+    <div>
+      <p class="callout">When flash does wear out, the board degrades gracefully. A save is read back and checked, so a failed write reports an error and the previous slot stays in use. Live uploads keep working, and the built-in default config is always there as a fallback.</p>
+      <p class="small">The 200-cycle figure is WCH's guaranteed rating, not a typical failure point. Many chips will last far longer, but the design still budgets to the rating. Writing over unerased words was verified on the board, and so was saved configs surviving a firmware update: only the 12 KB code area is erased. A failed save reports its stage and leaves the previous config active.</p>
+    </div>
+  </div>
+  <h3>How long until the rated limit?</h3>
+  <div class="ctl">
+    <div><label for="edits">Config changes you try per day</label><output id="eo"></output><input type="range" id="edits" min="1" max="100" value="15"></div>
+    <div><label for="saves">Times per week you keep a result (save)</label><output id="so"></output><input type="range" id="saves" min="1" max="70" value="3"></div>
+  </div>
+  <div class="life" id="life"></div>
+  <p class="small">Time until the flash region reaches its rated cycles. The bars are on a log scale, capped at 100 years. 10K-cycle internal flash is typical of STM32- and CH32V-class chips. The RP2040 example assumes Winbond W25Q-class external flash (100K cycles per sector) with 16 slots.</p>
+</section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="index.html" aria-label="Push-4 home">
+          <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          Push-4
+        </a>
+        <p>How the engine, the .p4 compiler, the config blob and the flash ring fit together. For installation and everyday use, head back to the <a href="index.html">landing page</a>.</p>
+      </div>
+      <div>
+        <h4>Learn</h4>
+        <ul>
+          <li><a href="index.html#language">The .p4 language</a></li>
+          <li><a href="index.html#editors">Editor setup</a></li>
+          <li><a href="index.html#cli">The push4 CLI</a></li>
+          <li><a href="index.html#flashing">Flash, carefully</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Project</h4>
+        <ul>
+          <li><a href="https://github.com/armand1m/macropad" rel="noopener">Source code</a></li>
+          <li><a href="https://github.com/armand1m/macropad#readme" rel="noopener">Full reference in the README</a></li>
+          <li><a href="https://github.com/concept-code-design/push-n-turn" rel="noopener">Push-4 hardware upstream</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-legal">
+      <span>Push-4 firmware &amp; tooling · MIT OR Apache-2.0</span>
+      <span>Numbers measured December 2026.</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+{
+const HEX="5034010413017ef928a0000a0050ff0100000d2a00021e0050ff000072007c008600980000ff3c0100002a0a00021e00ff3c0000a500af00b9009800ffc80001002a210000021effc8000000c700d500e3009800b400ff01001e002a00021eb400ff0000f100ff000d01980004b600000500016c0070000004cd000001780070000004b500000182007000000c0000000afa0afa0a640d00028c0000009000000004ea000001a10070000004e2000001ab0070000004e9000001b500700000010806000208060001bf00c30000010819000208190001cd00d1000001081d0002081d0001db00df000001082c0002082c0001e900ed0000010a2100020a210001f700fb00000109140002091400010501090100";
+const B=Uint8Array.from(HEX.match(/../g),h=>parseInt(h,16));
+const $=id=>document.getElementById(id);
+const u16=o=>B[o]|B[o+1]<<8;
+const hx=(n,w=2)=>n.toString(16).toUpperCase().padStart(w,'0');
+const NL=B[3],TERM=B[8];
+const LNAME=['media','volume','edit','system'];
+const CONS={0xB6:'previous track',0xCD:'play/pause',0xB5:'next track',0xEA:'volume down',0xE2:'mute',0xE9:'volume up'};
+const CSHORT={0xB6:'prev',0xCD:'play',0xB5:'next',0xEA:'vol −',0xE2:'mute',0xE9:'vol +'};
+const KN={0x06:'C',0x19:'V',0x1D:'Z',0x2C:'Space',0x21:'4',0x14:'Q'};
+const mods=m=>(m&1?'⌃':'')+(m&4?'⌥':'')+(m&2?'⇧':'')+(m&8?'⌘':'');
+const LOPS=['next','prev','to','push','pop','toggle'];
+const rec=l=>12+24*l;
+const bindOf=(l,k)=>u16(rec(l)+16+2*k);
+const opLen=o=>{const c=B[o];return c===11?2+B[o+1]:({0:1,1:3,2:3,3:3,4:3,5:1,6:2,7:2,8:3,9:2,10:2,12:3,13:1})[c]||1};
+const opText=o=>{const c=B[o];switch(c){
+  case 0:return 'END';case 1:return `KEY_DOWN ${mods(B[o+1])}${KN[B[o+2]]||hx(B[o+2])}`;
+  case 2:return `KEY_UP ${mods(B[o+1])}${KN[B[o+2]]||hx(B[o+2])}`;case 3:return `KEY_TAP ${mods(B[o+1])}${KN[B[o+2]]||hx(B[o+2])}`;
+  case 4:return `MEDIA_DOWN 0x${hx(u16(o+1),4)} (${CONS[u16(o+1)]||'?'})`;case 5:return 'MEDIA_UP';
+  case 10:return `WAIT ${B[o+1]} ticks (${B[o+1]*5} ms)`;case 12:return `LAYER ${LOPS[B[o+1]]}`;case 13:return 'BOOTLOADER';
+  default:return 'op 0x'+hx(c)}};
+const progEnd=o=>{while(B[o]!==0)o+=opLen(o);return o+1};
+const progText=o=>{const a=[];while(true){a.push(opText(o));if(B[o]===0)break;o+=opLen(o)}return a.join(' · ')};
+const bindPtrs=b=>B[b]===1?[u16(b+1),u16(b+3)]:[u16(b+1),u16(b+3),u16(b+5),u16(b+7)];
+const bindLen=b=>B[b]===1?6:9;
+
+/* ---------- regions of the blob ---------- */
+const R=[];const add=(s,e,k,t)=>R.push({s,e,k,t});
+add(0,2,'h','Magic "P4": marks a valid config');add(2,3,'h','Format version 1');add(3,4,'h',`${NL} layers`);
+add(4,6,'h',`Total length: ${u16(4)} bytes`);add(6,8,'h',`CRC-16/CCITT 0x${hx(u16(6),4)} over bytes 8–${u16(4)-1}. A corrupted upload is rejected`);
+add(8,9,'h',`Tapping term: ${TERM} ticks = ${TERM*5} ms`);add(9,10,'h',`Global brightness: ${B[9]}/255`);
+add(10,11,'h',`${B[10]} combos`);add(11,12,'h',`Combo window: ${B[11]} ticks = ${B[11]*5} ms`);
+const IDLE=['off','solid','breathe','rainbow','gradient'],PRESS=['none','flash','fade','ripple'];
+const col=o=>`#${hx(B[o])}${hx(B[o+1])}${hx(B[o+2])}`;
+for(let l=0;l<NL;l++){const r=rec(l);
+  add(r,r+3,'l',`Layer ${l} (${LNAME[l]}): color ${col(r)}`);
+  add(r+3,r+9,'l',`Layer ${l} idle effect: ${IDLE[B[r+3]]}, color ${col(r+5)} (the layer color ÷ 6, a dim glow)`);
+  add(r+9,r+15,'l',`Layer ${l} press effect: ${PRESS[B[r+9]]} over ${B[r+10]*10} ms, color ${col(r+11)}`);
+  add(r+15,r+16,'l',`Layer ${l} flags`);
+  add(r+16,r+24,'l',`Layer ${l} binding pointers for k1–k4: ${[0,1,2,3].map(k=>'0x'+hx(bindOf(l,k))).join(', ')}`);}
+const seenB=new Set(),seenP=new Set();
+for(let l=0;l<NL;l++)for(let k=0;k<4;k++){const b=bindOf(l,k);if(seenB.has(b))continue;seenB.add(b);
+  const p=bindPtrs(b);
+  add(b,b+bindLen(b),'b',B[b]===1?`Simple binding at 0x${hx(b)}: press → 0x${hx(p[0])}, release → 0x${hx(p[1])}`:`Tap-hold binding at 0x${hx(b)}: tap → 0x${hx(p[0])}, hold → 0x${hx(p[2])}. Shared by k4 on all ${NL} layers`);
+  for(const q of p){if(!q||seenP.has(q))continue;seenP.add(q);const users=[];
+    for(let L=0;L<NL;L++)for(let K=0;K<4;K++)if(bindPtrs(bindOf(L,K)).includes(q))users.push(`${LNAME[L]} k${K+1}`);
+    add(q,progEnd(q),'p',`Program at 0x${hx(q)}: ${progText(q)}${users.length>1?`. Shared by ${users.length} keys`:''}`);}}
+const owner=new Array(B.length).fill(-1);R.forEach((r,i)=>{for(let j=r.s;j<r.e;j++)owner[j]=i});
+
+/* ---------- hex view ---------- */
+let rows='';for(let o=0;o<B.length;o+=16){let cells='';for(let j=o;j<Math.min(o+16,B.length);j++){const r=R[owner[j]];cells+=`<b class="k-${r?r.k:'h'}" data-i="${j}" tabindex="0">${hx(B[j])}</b>`}rows+=`<div class="hr"><span class="o">${hx(o,4)}</span>${cells}</div>`}
+$('hex').innerHTML=rows;
+const cells=[...document.querySelectorAll('#hex b')];
+const info=$('info');
+const light=ranges=>{cells.forEach(c=>c.classList.remove('on'));for(const [s,e] of ranges)for(let j=s;j<e;j++)cells[j].classList.add('on')};
+const showByte=i=>{const r=R[owner[i]];if(!r)return;light([[r.s,r.e]]);info.textContent=`Bytes 0x${hx(r.s)}–0x${hx(r.e-1)}: ${r.t}`};
+$('hex').addEventListener('pointerover',e=>{const i=e.target.dataset?.i;if(i!=null)showByte(+i)});
+$('hex').addEventListener('focusin',e=>{const i=e.target.dataset?.i;if(i!=null)showByte(+i)});
+
+/* ---------- DSL source ---------- */
+const keyRanges=(l,k)=>{const b=bindOf(l,k);const out=[[b,b+bindLen(b)]];for(const q of bindPtrs(b))if(q)out.push([q,progEnd(q)]);return out};
+const keyNote=(l,k)=>{const b=bindOf(l,k),p=bindPtrs(b);return B[b]===1?`press: ${progText(p[0])}; release: ${progText(p[1])}`:`tap: ${progText(p[0])}; hold: ${progText(p[2])}`};
+const DSL=[];const line=(t,r,n)=>DSL.push({t,r,n});
+line('device {');
+line('  tapping_term 200ms',[[8,9]],'Header byte 8: 40 ticks × 5 ms');
+line('  brightness 63%',[[9,10]],'Header byte 9: 160 of 255');
+line('}');line('');
+const keyText=[['media prev','media play_pause','media next'],['media volume_down','media mute','media volume_up'],['cmd+c','cmd+v','cmd+z'],['cmd+space','cmd+shift+4','ctrl+cmd+q']];
+const LC=['#0050ff','#00ff3c','#ffc800','#b400ff'];
+for(let l=0;l<NL;l++){
+  line(`layer ${LNAME[l]} color ${LC[l]} idle solid(dim) press fade(300ms) {`,[[rec(l),rec(l)+24]],`The ${LNAME[l]} layer becomes one 24-byte record`);
+  for(let k=0;k<3;k++)line(`  k${k+1} ${keyText[l][k]}`,keyRanges(l,k),keyNote(l,k));
+  line(`  k4 tap layer next | hold { wait 3s  bootloader }`,keyRanges(l,3),'The same 9-byte binding, stored once for all four layers. '+keyNote(l,3));
+  line('}');}
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const hl=t=>esc(t)
+  .replace(/#([0-9a-f]{6})/g,'<span class="num">#$1</span><span class="cs" style="background:#$1"></span>')
+  .replace(/\b(device|layer|color|idle|press|tap|hold|wait)\b/g,'<span class="kw">$1</span>')
+  .replace(/\b(k[1-4])\b/g,'<span class="nm">$1</span>')
+  .replace(/\b(media|solid|fade|bootloader|next|dim)\b/g,'<span class="op">$1</span>')
+  .replace(/\b(\d+(ms|s|%)?)\b(?![^<]*>)/g,'<span class="num">$1</span>');
+$('src').innerHTML=DSL.map((d,i)=>`<div ${d.r?`data-ref="${i}" tabindex="0"`:''}>${hl(d.t)||' '}</div>`).join('');
+const srcLines=[...document.querySelectorAll('#src div')];
+const showLine=i=>{const d=DSL[i];if(!d||!d.r)return;srcLines.forEach(x=>x.classList.remove('on'));srcLines[i].classList.add('on');light(d.r);
+  const n=d.r.reduce((a,[s,e])=>a+e-s,0);info.textContent=`${n} bytes. ${d.n}`};
+$('src').addEventListener('pointerover',e=>{const d=e.target.closest('[data-ref]');if(d)showLine(+d.dataset.ref)});
+$('src').addEventListener('focusin',e=>{const d=e.target.closest('[data-ref]');if(d)showLine(+d.dataset.ref)});
+showLine(7);
+
+$('pipe').innerHTML=[['Lex & parse','text → syntax tree, with byte spans','rust'],['Check','names, key codes, limits, typos (ariadne)','rust'],['Lower','tree → Config structs','rust'],['Encode','tables, interned programs, CRC','rust'],['Upload','BEGIN · WRITE chunks · COMMIT over USB','data'],['Run','engine reads cfg[] every 5 ms tick','c']]
+  .map(([a,b,c])=>`<div><b class="${c}">${a}</b><span>${b}</span></div>`).join('');
+
+/* ---------- bars ---------- */
+const bars=(id,rows,max,color,unit)=>$(id).innerHTML=rows.map(([n,v])=>`<div class="bar"><span>${n}</span><span class="tr"><i style="width:${v/max*100}%;background:${color}"></i></span><span class="v">${v.toLocaleString('en-US')}${unit}</span></div>`).join('');
+bars('cbars',[['engine.c',5661],['store.c',1084],['usb_handler',1071],['proto.c',1007],['main.c',666],['USB descriptors',350],['usb_hid.c',303],['default_blob',277],['neo.c (LEDs)',147],['SDCC runtime',124],['delay',71]],5661,'var(--gold)',' B');
+const F=16384,mm=[['firmware · 10,761 B',10761,'var(--gold)'],['free',12288-10761,'#2a2d35'],['4 config slots',2048,'var(--teal)'],['bootloader 0x3800',2048,'var(--red)']];
+$('mmflash').innerHTML=mm.map(([n,v,c])=>`<div style="flex:${v};background:${c};${c==='#2a2d35'?'color:var(--dim)':''}" title="${n}">${v>1500?n:''}</div>`).join('');
+
+/* ---------- engine loop ---------- */
+$('loop').innerHTML=[['Read pins','4 switches, active low'],['Debounce','stable for 2 ticks'],['Mailbox','finish any upload command'],['Keys','tap-hold timers, combo window'],['Programs','each runs to its next WAIT'],['LEDs & HID','mix effects, send reports']]
+  .map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');
+
+/* ---------- tap/hold widget ---------- */
+const HOLDP=bindPtrs(bindOf(0,3))[2];let holdTicks=0;{let o=HOLDP;while(B[o]!==0){if(B[o]===10)holdTicks+=B[o+1];o+=opLen(o)}}
+const T1=TERM*5,T2=T1+holdTicks*5,TMAX=4000;
+const drawTL=()=>{const v=+$('hold').value;
+  $('tl').innerHTML=`<div style="width:${T1/TMAX*100}%;background:var(--teal)">tap</div><div style="width:${(T2-T1)/TMAX*100}%;background:var(--gold)">hold program running: waiting</div><div style="flex:1;background:var(--red)">boot</div><i class="cur" style="left:calc(${v/TMAX*100}% - 1px)"></i>`;
+  $('holdout').innerHTML=v<T1?`${v} ms: released before ${T1} ms, so it's a <span class="data">tap</span>. Next layer.`
+   :v<T2?`${v} ms: the hold program started at ${T1} ms and is still in its <code>WAIT</code>s. Letting go <span class="c">kills it</span>: nothing happens.`
+   :`${v} ms: the program reached <code>BOOTLOADER</code> at ${T2.toLocaleString('en-US')} ms. LEDs turn orange and the chip jumps to <span class="warn">the USB bootloader</span>.`};
+$('hold').addEventListener('input',drawTL);drawTL();
+
+/* ---------- simulator ---------- */
+const S={layer:0,keys:[0,1,2,3].map(()=>({down:false,st:0,t:0,lvl:0,bo:0})),tasks:[],boot:0,log:[],t0:performance.now(),dirty:true};
+const log=(t,c)=>{S.log.push([((performance.now()-S.t0)/1000).toFixed(2),t,c]);if(S.log.length>7)S.log.shift();S.dirty=true};
+const layerOp=(op,l)=>{const p=S.layer;S.layer=op===0?(p+1)%NL:op===1?(p+NL-1)%NL:op===2?l:p;log(`LAYER ${LOPS[op]} → ${S.layer} (${LNAME[S.layer]})`,'l');drawLabels()};
+const run=t=>{while(t.wait===0){const o=t.pc,c=B[o];if(c===0){t.done=1;return}t.pc+=opLen(o);
+  if(c===1)log(`keyboard: ${mods(B[o+1])}${KN[B[o+2]]} down`,'k');
+  else if(c===2)log(`keyboard: release all`,'k');
+  else if(c===4)log(`consumer 0x${hx(u16(o+1),4)} ${CONS[u16(o+1)]}`,'m');
+  else if(c===5)log(`consumer: release`,'m');
+  else if(c===10)t.wait=B[o+1];
+  else if(c===12)layerOp(B[o+1],B[o+2]);
+  else if(c===13){S.boot=500;log('BOOTLOADER: jump to 4348:55e0 (simulated)','b')}}};
+const start=(p,k)=>{if(!p)return;const t={pc:p,wait:0,owner:k};S.tasks.push(t);run(t)};
+const press=k=>{const K=S.keys[k];if(K.down||S.boot)return;K.down=true;K.lvl=255;K.bo=bindOf(S.layer,k);const p=bindPtrs(K.bo);
+  if(B[K.bo]===1){K.st=1;start(p[0],k)}else{K.st=2;K.t=0}drawKey(k)};
+const release=k=>{const K=S.keys[k];if(!K.down)return;K.down=false;const p=bindPtrs(K.bo);
+  if(K.st===1)start(p[1],k);else if(K.st===2){start(p[0],k);start(p[1],k)}
+  else if(K.st===3){const n=S.tasks.length;S.tasks=S.tasks.filter(t=>t.owner!==k);if(S.tasks.length<n)log('hold released early: program killed','l');start(p[3],k)}
+  K.st=0;drawKey(k)};
+const tick=()=>{
+  for(let k=0;k<4;k++){const K=S.keys[k];
+    if(K.st===2&&++K.t>=TERM){K.st=3;start(bindPtrs(K.bo)[2],k)}else if(K.st===3)K.t++;
+    if(!K.down&&K.lvl>0){const sp=B[rec(S.layer)+10]||1;K.lvl=Math.max(0,K.lvl-128/sp)}}
+  for(const t of S.tasks)if(t.wait>0&&--t.wait===0)run(t);
+  S.tasks=S.tasks.filter(t=>!t.done);
+  if(S.boot&&--S.boot===0){S.layer=0;S.keys.forEach(K=>{K.down=false;K.st=0;K.lvl=0});S.tasks=[];log('re-enumerated, back on layer 0 (simulated)','l');drawLabels()}};
+const boost=v=>Math.round(255*Math.sqrt(Math.min(255,v)/255));
+const ledRGB=k=>{if(S.boot)return[255,90,0];const r=rec(S.layer),K=S.keys[k],a=K.lvl/255;
+  return[0,1,2].map(i=>B[r+5+i]+(B[r+11+i]-B[r+5+i])*a)};
+const capLabel=(l,k)=>{const b=bindOf(l,k);if(B[b]===2)return['<b>layer</b>','hold: boot'];const p=B[u16(b+1)];
+  const o=u16(b+1);if(p===4)return[`<b>${CSHORT[u16(o+1)]}</b>`,'media'];if(p===1)return[`<b>${mods(B[o+1])}${KN[B[o+2]]}</b>`,'shortcut'];return['?',''];};
+$('keys').innerHTML=[0,1,2,3].map(k=>`<div class="key"><span class="led" id="led${k}"></span><button class="cap" id="cap${k}" aria-label="Key ${k+1}"></button><span class="hold"><i id="hb${k}"></i></span></div>`).join('');
+const drawLabels=()=>{for(let k=0;k<4;k++){const [a,b]=capLabel(S.layer,k);$('cap'+k).innerHTML=`${a}<span>${b}</span>`}
+  $('lnum').textContent=S.layer;$('lname').textContent=LNAME[S.layer];$('lsw').style.background=col(rec(S.layer))};
+const drawKey=k=>$('cap'+k).classList.toggle('down',S.keys[k].down);
+for(let k=0;k<4;k++){const c=$('cap'+k);
+  c.addEventListener('pointerdown',e=>{e.preventDefault();c.setPointerCapture?.(e.pointerId);press(k)});
+  c.addEventListener('pointerup',()=>release(k));c.addEventListener('pointercancel',()=>release(k));
+  c.addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();press(k)}});
+  c.addEventListener('keyup',e=>{if(e.key===' '||e.key==='Enter')release(k)});}
+addEventListener('keydown',e=>{if(e.repeat||e.target.matches('input,button'))return;const k='1234'.indexOf(e.key);if(k>=0)press(k)});
+addEventListener('keyup',e=>{const k='1234'.indexOf(e.key);if(k>=0)release(k)});
+const drawSim=()=>{for(let k=0;k<4;k++){const [r,g,b]=ledRGB(k).map(boost);const L=$('led'+k);L.style.background=`rgb(${r},${g},${b})`;L.style.boxShadow=`0 0 14px 3px rgba(${r},${g},${b},.55)`;
+    const K=S.keys[k];$('hb'+k).style.width=(K.st>=2?Math.min(100,K.t/(TERM+holdTicks)*100):0)+'%'}
+  const ks=S.keys.find(K=>K.st>=2);$('lstate').textContent=S.boot?'in bootloader':ks?(ks.st===2?'deciding: tap or hold…':`holding ${(ks.t*5/1000).toFixed(1)} s`):'';
+  if(S.dirty){S.dirty=false;$('log').innerHTML=S.log.length?S.log.map(([t,m,c])=>`<div><span class="t">${t}s </span><span class="${c}">${esc(m)}</span></div>`).join(''):'<div class="t">HID reports the chip would send appear here.</div>'}};
+drawLabels();
+
+/* ---------- LED gallery ---------- */
+const hsv=h=>{h=(h%256+256)%256;const s=Math.floor(h/43),f=(h-s*43)*6;const q=255-f,t=f;return[[255,t,0],[q,255,0],[0,255,t],[0,q,255],[t,0,255],[255,0,q]][s]};
+const BLUE=[0,80,255],PINK=[255,46,126],WHITE=[255,255,255];
+const mix=(a,b,x)=>a.map((v,i)=>v+(b[i]-v)*x),sc=(a,x)=>a.map(v=>v*x);
+const IDLEFX=[['off','Dark until pressed.',()=>[0,0,0]],['solid','Steady layer color. The default config uses this.',()=>sc(BLUE,.35)],
+ ['breathe','Smooth swell; speed sets the period (here 3 s).',t=>sc(BLUE,.06+.6*(.5-.5*Math.cos(t/3000*2*Math.PI)))],
+ ['rainbow','Hue walks across the keys; speed sets the pace.',(t,i)=>sc(hsv(t/20+i*48),.6)],
+ ['gradient','Blends the layer color into a second color across the keys.',(t,i)=>sc(mix(BLUE,PINK,i/3),.6)]];
+const PRESSFX=[['flash','Full color for the effect time, then off.',(d,i)=>i===1&&d<150?1:0],
+ ['fade','Jumps to full and fades back to idle.',(d,i)=>i===1?Math.max(0,1-d/300):0],
+ ['ripple','Spreads to neighbours, delayed and dimmer with distance.',(d,i)=>{const dl=Math.abs(i-1)*70,x=d-dl;return x<0?0:Math.max(0,(1-x/300)*(1-Math.abs(i-1)*.3))}]];
+const card=(id,list)=>$(id).innerHTML=list.map(([n,p],j)=>`<div><b>${n}</b><span class="row">${[0,1,2,3].map(i=>`<i data-f="${id}-${j}-${i}"></i>`).join('')}</span><p>${p}</p></div>`).join('');
+card('fxidle',IDLEFX);card('fxpress',PRESSFX);
+const dots=[...document.querySelectorAll('[data-f]')].map(e=>{const [id,j,i]=e.dataset.f.split('-').slice(-3);return{e,id:e.dataset.f.startsWith('fxidle')?0:1,j:+j,i:+i}});
+const drawFx=t=>{const d=t%1600;for(const x of dots){let c;
+  if(x.id===0)c=IDLEFX[x.j][2](t,x.i);else c=mix(sc(BLUE,.2),WHITE,PRESSFX[x.j][2](d,x.i));
+  const [r,g,b]=c.map(boost);x.e.style.background=`rgb(${r},${g},${b})`;x.e.style.boxShadow=`0 0 10px 1px rgba(${r},${g},${b},.45)`}};
+
+/* ---------- longevity ---------- */
+const fmt=d=>d<1?`${Math.max(1,Math.round(d*24))} hours`:d<60?`${Math.round(d)} days`:d<730?`${Math.round(d/30.4)} months`:d/365>100?'100+ years':`${(d/365).toFixed(d/365<10?1:0)} years`;
+const LIFE=[
+ ['CH552 · reflash per change','how the first firmware worked',200,'e',''],
+ ['CH552 · save every upload, 1 slot','the obvious design',200,'e',''],
+ ['CH552 · RAM uploads + 4-slot ring','this design: only saves cost a cycle',800,'s','me'],
+ ['10K-cycle MCU · save every upload','4 slots, e.g. CH32V or STM32',40000,'e',''],
+ ['RP2040 + 100K external flash','save every upload, 16 slots',1600000,'e','']];
+const drawLife=()=>{const e=+$('edits').value,s=+$('saves').value/7;
+  $('eo').textContent=`${e} per day`;$('so').textContent=`${$('saves').value} per week`;
+  $('life').innerHTML=LIFE.map(([n,sub,cyc,by,me])=>{const d=cyc/(by==='e'?e:s);const lo=Math.log10(1),hi=Math.log10(36500);
+    const w=Math.max(1.5,Math.min(100,(Math.log10(Math.max(1,d))-lo)/(hi-lo)*100));
+    return `<div class="r ${me}"><span class="nm2">${n}<small>${sub} · ${cyc.toLocaleString('en-US')} writes</small></span><span class="tr"><i style="width:${w}%;background:${me?'var(--gold)':d<365?'var(--red)':'var(--blue)'}"></i></span><span class="yr">${fmt(d)}</span></div>`}).join('')};
+$('edits').addEventListener('input',drawLife);$('saves').addEventListener('input',drawLife);drawLife();
+
+/* ---------- clock ---------- */
+const still=matchMedia('(prefers-reduced-motion: reduce)');
+let last=performance.now(),acc=0;
+const frame=now=>{acc=Math.min(acc+now-last,250);last=now;while(acc>=5){tick();acc-=5}drawSim();drawFx(still.matches?1000:now);requestAnimationFrame(frame)};
+drawFx(1000);requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+[package]
+name = "p4-lsp"
+description = "Language server for Push-4 .p4 configs: diagnostics, completion and hover docs"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "p4-lsp"
+path = "src/main.rs"
+
+[dependencies]
+p4-lang = { path = "../p4-lang" }
+tokio = { version = "1", features = ["io-std", "macros", "rt-multi-thread"] }
+tower-lsp-server = "0.23"
+
+[dev-dependencies]
+serde_json = "1"

@@ -1,0 +1,91 @@
+{
+  "name": "p4-push4",
+  "displayName": "Push-4 (.p4)",
+  "description": "Language support for Push-4 macropad configs: completion with documentation, hover, diagnostics and an outline, powered by p4-lsp.",
+  "version": "0.1.0",
+  "publisher": "armand1m",
+  "license": "MIT OR Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/armand1m/macropad.git",
+    "directory": "editors/vscode"
+  },
+  "engines": {
+    "vscode": "^1.91.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "keywords": [
+    "push4",
+    "macropad",
+    "p4",
+    "ch552"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onLanguage:p4"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true,
+      "restrictedConfigurations": [
+        "p4.lsp.path"
+      ]
+    }
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "p4",
+        "aliases": [
+          "P4",
+          "Push-4"
+        ],
+        "extensions": [
+          ".p4"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "p4",
+        "scopeName": "source.p4",
+        "path": "./syntaxes/p4.tmLanguage.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "p4.restartLanguageServer",
+        "title": "Push-4: Restart Language Server"
+      }
+    ],
+    "configuration": {
+      "title": "Push-4",
+      "properties": {
+        "p4.lsp.path": {
+          "type": "string",
+          "default": "p4-lsp",
+          "scope": "machine",
+          "markdownDescription": "Path to the `p4-lsp` executable. The default looks on `PATH` and in the installer's usual locations (`~/.local/bin`, `~/bin`, and `%LOCALAPPDATA%\\Programs\\push4\\bin` on Windows)."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "esbuild src/extension.ts --bundle --external:vscode --platform=node --format=cjs --target=node18 --minify --outfile=dist/extension.js",
+    "watch": "esbuild src/extension.ts --bundle --external:vscode --platform=node --format=cjs --target=node18 --outfile=dist/extension.js --watch",
+    "typecheck": "tsc --noEmit",
+    "vscode:prepublish": "npm run build",
+    "package": "vsce package --no-dependencies --out dist/p4-vscode.vsix"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "^1.91.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2",
+    "vscode-languageclient": "^12.0.0"
+  }
+}

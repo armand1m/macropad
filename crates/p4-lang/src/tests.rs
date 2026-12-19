@@ -318,3 +318,116 @@ fn vim_syntax_knows_every_word() {
     let missing: Vec<_> = words.iter().filter(|w| !listed.contains(w.as_str())).collect();
     assert!(missing.is_empty(), "editors/vim/syntax/p4.vim doesn't highlight: {missing:?}");
 }
+
+/// The VS Code TextMate grammar highlights every word of the language.
+#[test]
+fn vscode_grammar_knows_every_word() {
+    let grammar = include_str!("../../../editors/vscode/syntaxes/p4.tmLanguage.json");
+    let is_ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let contains = |word: &str| {
+        grammar.match_indices(word).any(|(i, _)| {
+            let before = grammar[..i].chars().next_back();
+            let after = grammar[i + word.len()..].chars().next();
+            !before.is_some_and(is_ident) && !after.is_some_and(is_ident)
+        })
+    };
+    let words = language_words();
+    let missing: Vec<_> = words.iter().filter(|w| !contains(w)).collect();
+    assert!(missing.is_empty(), "editors/vscode/syntaxes/p4.tmLanguage.json doesn't highlight: {missing:?}");
+}
+
+fn html_unescape(s: &str) -> String {
+    s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&")
+}
+
+/// Complete configs on the website are real configs: compile every marked block.
+#[test]
+fn website_p4_examples_compile() {
+    let mut found = 0;
+    for (page, html) in [
+        ("docs/index.html", include_str!("../../../docs/index.html")),
+        ("docs/how-it-works.html", include_str!("../../../docs/how-it-works.html")),
+    ] {
+        for (marker, _) in html.match_indices("data-p4-example=") {
+            let open_end = marker + html[marker..].find('>').expect("pre open tag ends");
+            let rest = &html[open_end + 1..];
+            let code = if rest.starts_with("<code>") {
+                let start = rest.find("<code>").unwrap() + "<code>".len();
+                let end = rest.find("</code>").expect("closing code tag");
+                &rest[start..end]
+            } else {
+                let end = rest.find("</pre>").expect("closing pre tag");
+                &rest[..end]
+            };
+            let source = html_unescape(code);
+            crate::compile(&source).unwrap_or_else(|diags| {
+                let rendered = crate::render(&diags, page, &source, false);
+                panic!("{page}: a marked .p4 example does not compile:\n{rendered}");
+            });
+            found += 1;
+        }
+    }
+    assert!(found >= 3, "expected the website's complete .p4 examples, found {found}");
+}
+
+/// Relative links, anchors and assets in the static site exist.
+#[test]
+fn website_links_and_anchors_resolve() {
+    let pages = [
+        ("docs/index.html", include_str!("../../../docs/index.html")),
+        ("docs/how-it-works.html", include_str!("../../../docs/how-it-works.html")),
+    ];
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut checked = 0;
+    for (page, html) in pages {
+        let dir = root.join(page).parent().unwrap().to_path_buf();
+        let mut cursor = html;
+        while let Some(at) = cursor.find("href=\"").or_else(|| cursor.find("src=\"")) {
+            let attr = &cursor[at..];
+            let value_start = attr.find('"').unwrap() + 1;
+            let value_end = value_start + attr[value_start..].find('"').unwrap();
+            let value = &attr[value_start..value_end];
+            // Advance past the end of whichever attribute came first.
+            let href_at = cursor.find("href=\"");
+            let src_at = cursor.find("src=\"");
+            let advance = match (href_at, src_at) {
+                (Some(a), Some(b)) => a.min(b),
+                (Some(a), None) => a,
+                (None, Some(b)) => b,
+                (None, None) => unreachable!(),
+            };
+            cursor = &cursor[advance + value_end + 1..];
+            if value.starts_with("http://")
+                || value.starts_with("https://")
+                || value.starts_with("mailto:")
+                || value.starts_with("data:")
+                || value.starts_with('#')
+            {
+                if let Some(frag) = value.strip_prefix('#') {
+                    assert!(html.contains(&format!("id=\"{frag}\"")), "{page}: broken same-page anchor #{frag}");
+                }
+                continue;
+            }
+            let (path, frag) = value.split_once('#').map_or((value, ""), |(p, f)| (p, f));
+            let target = if path.is_empty() { dir.join(page) } else { dir.join(path) };
+            assert!(target.exists(), "{page}: link target {value} does not exist");
+            if !frag.is_empty() && target.extension().is_some_and(|e| e == "html") {
+                let target_html = std::fs::read_to_string(&target).unwrap();
+                assert!(target_html.contains(&format!("id=\"{frag}\"")), "{page}: {value} points at missing id={frag}");
+            }
+            checked += 1;
+        }
+    }
+    assert!(checked > 20, "link check found only {checked} local links; did the scanner break?");
+}
+
+/// Every word of the language has completion/hover documentation in `docs.rs`.
+#[test]
+fn every_language_word_has_editor_docs() {
+    let words = language_words();
+    for sample in ["device", "tapping_term", "rainbow", "dim", "keydown", "k4", "cmd", "pagedown", "volume_up"] {
+        assert!(words.contains(sample), "language_words() missed `{sample}`: the extraction broke");
+    }
+    let missing: Vec<_> = words.iter().filter(|w| crate::docs::any_doc(w).is_none()).collect();
+    assert!(missing.is_empty(), "crates/p4-lang/src/docs.rs has no documentation for: {missing:?}");
+}

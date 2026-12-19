@@ -1,5 +1,6 @@
 # Every check runs on every push and pull request: the same `make check` as locally
-# (lint; Rust tests; the C engine on the host; the 8051 firmware in the s51 simulator).
+# (lint; Rust tests; the C engine on the host; the 8051 firmware in the s51 simulator),
+# plus type-checking and packaging the VS Code extension.
 # Pull requests also get a comment with the firmware's flash, RAM and stack deltas.
 name: CI
 
@@ -46,6 +47,9 @@ jobs:
           tools/install-sdcc.sh "$SDCC_DIR"
           echo "$SDCC_DIR/bin" >> "$GITHUB_PATH"
 
+      - name: Installer script syntax
+        run: sh -n install.sh
+
       - run: make check
 
       - name: Firmware size
@@ -60,6 +64,26 @@ jobs:
             firmware/build/push4.bin
             firmware/build/push4.ihx
             firmware/build/size.json
+
+  editor:
+    name: VS Code extension
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+
+      - name: Type-check and package
+        working-directory: editors/vscode
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm run build
+          npm run package
 
   size:
     name: firmware size report
