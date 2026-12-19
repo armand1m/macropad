@@ -5,8 +5,7 @@
 #include "ch554.h"
 #include "usb_handler.h"
 
-uint16_t SetupLen;
-uint8_t  SetupReq, UsbConfig;
+uint8_t  SetupLen, SetupReq, UsbConfig;
 __code const uint8_t *pDescr;
 
 // ===================================================================================
@@ -39,260 +38,113 @@ void USB_EP0_copyDescr(uint8_t len) {
 // Endpoint Handler
 // ===================================================================================
 
+// Descriptors are all shorter than 256 bytes, so lengths fit 8 bits: a host asking for
+// more than 255 gets the whole descriptor either way.
+static __code const uint8_t * __code const StrDescr[] = {
+  (__code const uint8_t *)LangDescr,  (__code const uint8_t *)ManufDescr,
+  (__code const uint8_t *)ProdDescr,  (__code const uint8_t *)SerDescr,
+  (__code const uint8_t *)InterfDescr, (__code const uint8_t *)ConfigItfDescr
+};
+
 void USB_EP0_SETUP(void) {
-  uint8_t len = USB_RX_LEN;
-  if(len == (sizeof(USB_SETUP_REQ))) {
-    SetupLen = ((uint16_t)USB_setupBuf->wLengthH<<8) | (USB_setupBuf->wLengthL);
-    len = 0;                                      // default is success and upload 0 length
+  uint8_t len = 0xFF, val, res;
+  if(USB_RX_LEN == sizeof(USB_SETUP_REQ)) {
+    SetupLen = USB_setupBuf->wLengthH ? 0xFF : USB_setupBuf->wLengthL;
     SetupReq = USB_setupBuf->bRequest;
+    val = USB_setupBuf->wValueL;
 
-    if( (USB_setupBuf->bRequestType & USB_REQ_TYP_MASK) != USB_REQ_TYP_STANDARD ) {
-      #ifdef USB_CTRL_NS_handler
-      len = USB_CTRL_NS_handler();                // non-standard request
-      #else
-      len = 0xFF;                                 // command not supported
-      #endif
-    }
+    if(USB_setupBuf->bRequestType & USB_REQ_TYP_MASK)
+      len = HID_class_request();                  // non-standard request
 
-    else {                                        // standard request
-      switch(SetupReq) {                          // request ccfType
-        case USB_GET_DESCRIPTOR:
-          switch(USB_setupBuf->wValueH) {
-
-            case USB_DESCR_TYP_DEVICE:            // Device Descriptor
-              pDescr = (uint8_t*)&DevDescr;       // put descriptor into out buffer
-              len = sizeof(DevDescr);             // descriptor length
-              break;
-
-            case USB_DESCR_TYP_CONFIG:            // Configuration Descriptor
-              pDescr = (uint8_t*)&CfgDescr;       // put descriptor into out buffer
-              len = sizeof(CfgDescr);             // descriptor length
-              break;
-
-            case USB_DESCR_TYP_STRING:
-              switch(USB_setupBuf->wValueL) {      // String Descriptor Index
-                case 0:   pDescr = USB_STR_DESCR_i0; break;
-                case 1:   pDescr = USB_STR_DESCR_i1; break;
-                case 2:   pDescr = USB_STR_DESCR_i2; break;
-                case 3:   pDescr = USB_STR_DESCR_i3; break;
-                #ifdef USB_STR_DESCR_i4
-                case 4:   pDescr = USB_STR_DESCR_i4; break;
-                #endif
-                #ifdef USB_STR_DESCR_i5
-                case 5:   pDescr = USB_STR_DESCR_i5; break;
-                #endif
-                #ifdef USB_STR_DESCR_i6
-                case 6:   pDescr = USB_STR_DESCR_i6; break;
-                #endif
-                #ifdef USB_STR_DESCR_i7
-                case 7:   pDescr = USB_STR_DESCR_i7; break;
-                #endif
-                #ifdef USB_STR_DESCR_i8
-                case 8:   pDescr = USB_STR_DESCR_i8; break;
-                #endif
-                #ifdef USB_STR_DESCR_i9
-                case 9:   pDescr = USB_STR_DESCR_i9; break;
-                #endif
-                #ifdef USB_STR_DESCR_ixee
-                case 0xee: pDescr = USB_STR_DESCR_ixee; break;
-                #endif
-                default:  pDescr = USB_STR_DESCR_ix; break;
-              }
-              len = pDescr[0];                    // descriptor length
-              break;
-
-            #ifdef USB_REPORT_DESCR
-            case USB_DESCR_TYP_REPORT:
-              if(USB_setupBuf->wValueL == 0 && USB_setupBuf->wIndexL == 0) {
-                pDescr = USB_REPORT_DESCR;
-                len = USB_REPORT_DESCR_LEN;
-              }
-              else if(USB_setupBuf->wValueL == 0 && USB_setupBuf->wIndexL == 1) {
-                pDescr = VendorReportDescr;
-                len = VendorReportDescrLen;
-              }
-              else len = 0xff;
-              break;
-            #endif
-
-            default:
-              len = 0xff;                         // unsupported descriptors or error
-              break;
-          }
-
-          if(len != 0xff) {
-            if(SetupLen > len) SetupLen = len;    // limit length
-            len = SetupLen >= EP0_SIZE ? EP0_SIZE : SetupLen;
-            USB_EP0_copyDescr(len);               // copy descriptor to Ep0
-            SetupLen -= len;
-            pDescr += len;
-          }
-          break;
-
-        case USB_SET_ADDRESS:
-          SetupLen = USB_setupBuf->wValueL;        // save the assigned address
-          break;
-
-        case USB_GET_CONFIGURATION:
-          EP0_buffer[0] = UsbConfig;
-          if (SetupLen >= 1) len = 1;
-          break;
-
-        case USB_SET_CONFIGURATION:
-          UsbConfig = USB_setupBuf->wValueL;
-          break;
-
-        case USB_GET_INTERFACE:
-          break;
-
-        case USB_SET_INTERFACE:
-          break;
-
-        case USB_CLEAR_FEATURE:
-          if( (USB_setupBuf->bRequestType & 0x1F) == USB_REQ_RECIP_DEVICE ) {
-            if( ( ( (uint16_t)USB_setupBuf->wValueH << 8 ) | USB_setupBuf->wValueL ) == 0x01 ) {
-              if( ((uint8_t*)&CfgDescr)[7] & 0x20) {
-                // wake up
-              }
-              else len = 0xFF;               // failed
+    else switch(SetupReq) {
+      case USB_GET_DESCRIPTOR:
+        switch(USB_setupBuf->wValueH) {
+          case USB_DESCR_TYP_DEVICE:
+            pDescr = (__code const uint8_t *)&DevDescr;
+            len = sizeof(DevDescr);
+            break;
+          case USB_DESCR_TYP_CONFIG:
+            pDescr = (__code const uint8_t *)&CfgDescr;
+            len = sizeof(CfgDescr);
+            break;
+          case USB_DESCR_TYP_STRING:
+            pDescr = val < sizeof(StrDescr) / sizeof(StrDescr[0]) ? StrDescr[val] : USB_STR_DESCR_ix;
+            len = pDescr[0];
+            break;
+          case USB_DESCR_TYP_REPORT:
+            if(val) break;
+            if(USB_setupBuf->wIndexL == 0) {
+              pDescr = USB_REPORT_DESCR;
+              len = USB_REPORT_DESCR_LEN;
             }
-            else len = 0xFF;                 // failed
-          }
-          else if( (USB_setupBuf->bRequestType & USB_REQ_RECIP_MASK) == USB_REQ_RECIP_ENDP ) {
-            switch(USB_setupBuf->wIndexL) {
-              #ifdef EP4_IN_callback
-              case 0x84:
-                UEP4_CTRL = UEP4_CTRL & ~ ( bUEP_T_TOG | MASK_UEP_T_RES ) | UEP_T_RES_NAK;
-                break;
-              #endif
-              #ifdef EP4_OUT_callback
-              case 0x04:
-                UEP4_CTRL = UEP4_CTRL & ~ ( bUEP_R_TOG | MASK_UEP_R_RES ) | UEP_R_RES_ACK;
-                break;
-              #endif
-              #ifdef EP3_IN_callback
-              case 0x83:
-                UEP3_CTRL = UEP3_CTRL & ~ ( bUEP_T_TOG | MASK_UEP_T_RES ) | UEP_T_RES_NAK;
-                break;
-              #endif
-              #ifdef EP3_OUT_callback
-              case 0x03:
-                UEP3_CTRL = UEP3_CTRL & ~ ( bUEP_R_TOG | MASK_UEP_R_RES ) | UEP_R_RES_ACK;
-                break;
-              #endif
-              #ifdef EP2_IN_callback
-              case 0x82:
-                UEP2_CTRL = UEP2_CTRL & ~ ( bUEP_T_TOG | MASK_UEP_T_RES ) | UEP_T_RES_NAK;
-                break;
-              #endif
-              #ifdef EP2_OUT_callback
-              case 0x02:
-                UEP2_CTRL = UEP2_CTRL & ~ ( bUEP_R_TOG | MASK_UEP_R_RES ) | UEP_R_RES_ACK;
-                break;
-              #endif
-              #ifdef EP1_IN_callback
-              case 0x81:
-                UEP1_CTRL = UEP1_CTRL & ~ ( bUEP_T_TOG | MASK_UEP_T_RES ) | UEP_T_RES_NAK;
-                break;
-              #endif
-              #ifdef EP1_OUT_callback
-              case 0x01:
-                UEP1_CTRL = UEP1_CTRL & ~ ( bUEP_R_TOG | MASK_UEP_R_RES ) | UEP_R_RES_ACK;
-                break;
-              #endif
-              default:
-                len = 0xFF;                 // unsupported endpoint
-                break;
+            else if(USB_setupBuf->wIndexL == 1) {
+              pDescr = VendorReportDescr;
+              len = VendorReportDescrLen;
             }
-          }
-          else len = 0xFF;                  // unsupported for non-endpoint
-          break;
+            break;
+        }
+        if(len != 0xFF) {
+          if(SetupLen > len) SetupLen = len;      // limit length
+          len = SetupLen >= EP0_SIZE ? EP0_SIZE : SetupLen;
+          USB_EP0_copyDescr(len);                 // copy descriptor to Ep0
+          SetupLen -= len;
+          pDescr += len;
+        }
+        break;
 
-        case USB_SET_FEATURE:
-          if( (USB_setupBuf->bRequestType & 0x1F) == USB_REQ_RECIP_DEVICE ) {
-            if( ( ( (uint16_t)USB_setupBuf->wValueH << 8 ) | USB_setupBuf->wValueL ) == 0x01 ) {
-              if( !(((uint8_t*)&CfgDescr)[7] & 0x20) ) len = 0xFF;  // failed
-            }
-            else len = 0xFF;                                        // failed
-          }
-          else if( (USB_setupBuf->bRequestType & 0x1F) == USB_REQ_RECIP_ENDP ) {
-            if( ( ( (uint16_t)USB_setupBuf->wValueH << 8 ) | USB_setupBuf->wValueL ) == 0x00 ) {
-              switch( ( (uint16_t)USB_setupBuf->wIndexH << 8 ) | USB_setupBuf->wIndexL ) {
-                #ifdef EP4_IN_callback
-                case 0x84:
-                  UEP4_CTRL = UEP4_CTRL & (~bUEP_T_TOG) | UEP_T_RES_STALL;// Set EP4 IN STALL 
-                  break;
-                #endif
-                #ifdef EP4_OUT_callback
-                case 0x04:
-                  UEP4_CTRL = UEP4_CTRL & (~bUEP_R_TOG) | UEP_R_RES_STALL;// Set EP4 OUT Stall 
-                  break;
-                #endif
-                #ifdef EP3_IN_callback
-                case 0x83:
-                  UEP3_CTRL = UEP3_CTRL & (~bUEP_T_TOG) | UEP_T_RES_STALL;// Set EP3 IN STALL 
-                  break;
-                #endif
-                #ifdef EP3_OUT_callback
-                case 0x03:
-                  UEP3_CTRL = UEP3_CTRL & (~bUEP_R_TOG) | UEP_R_RES_STALL;// Set EP3 OUT Stall 
-                  break;
-                #endif
-                #ifdef EP2_IN_callback
-                case 0x82:
-                  UEP2_CTRL = UEP2_CTRL & (~bUEP_T_TOG) | UEP_T_RES_STALL;// Set EP2 IN STALL 
-                  break;
-                #endif
-                #ifdef EP2_OUT_callback
-                case 0x02:
-                  UEP2_CTRL = UEP2_CTRL & (~bUEP_R_TOG) | UEP_R_RES_STALL;// Set EP2 OUT Stall 
-                  break;
-                #endif
-                #ifdef EP1_IN_callback
-                case 0x81:
-                  UEP1_CTRL = UEP1_CTRL & (~bUEP_T_TOG) | UEP_T_RES_STALL;// Set EP1 IN STALL 
-                  break;
-                #endif
-                #ifdef EP1_OUT_callback
-                case 0x01:
-                  UEP1_CTRL = UEP1_CTRL & (~bUEP_R_TOG) | UEP_R_RES_STALL;// Set EP1 OUT Stall
-                  break;
-                #endif
-                default:
-                  len = 0xFF;               // failed
-                  break;
-              }
-            }
-            else len = 0xFF;                // failed
-          }
-          else len = 0xFF;                  // failed
-          break;
+      case USB_SET_ADDRESS:
+        SetupLen = val;                           // save the assigned address
+        len = 0;
+        break;
 
-        case USB_GET_STATUS:
-          EP0_buffer[0] = 0x00;
-          EP0_buffer[1] = 0x00;
-          if(SetupLen >= 2) len = 2;
-          else len = SetupLen;
-          break;
+      case USB_GET_CONFIGURATION:
+        EP0_buffer[0] = UsbConfig;
+        len = SetupLen ? 1 : 0;
+        break;
 
-        default:
-          len = 0xff;                       // failed
-          break;
-      }
+      case USB_SET_CONFIGURATION:
+        UsbConfig = val;
+        len = 0;
+        break;
+
+      case USB_GET_INTERFACE:
+      case USB_SET_INTERFACE:
+        len = 0;
+        break;
+
+      // ENDPOINT_HALT on one of our endpoints: set stalls it, clear resets its data
+      // toggle and un-stalls it. Every other feature (remote wakeup is not offered)
+      // is refused.
+      case USB_CLEAR_FEATURE:
+      case USB_SET_FEATURE:
+        if((USB_setupBuf->bRequestType & USB_REQ_RECIP_MASK) != USB_REQ_RECIP_ENDP || val) break;
+        res = SetupReq == USB_SET_FEATURE ? UEP_T_RES_STALL : UEP_T_RES_NAK;
+        len = 0;
+        switch(USB_setupBuf->wIndexL) {
+          case 0x81: UEP1_CTRL = UEP1_CTRL & ~(bUEP_T_TOG | MASK_UEP_T_RES) | res; break;
+          case 0x83: UEP3_CTRL = UEP3_CTRL & ~(bUEP_T_TOG | MASK_UEP_T_RES) | res; break;
+          case 0x02:
+            UEP2_CTRL = UEP2_CTRL & ~(bUEP_R_TOG | MASK_UEP_R_RES)
+                      | (res == UEP_T_RES_STALL ? UEP_R_RES_STALL : UEP_R_RES_ACK);
+            break;
+          default: len = 0xFF;                    // unsupported endpoint
+        }
+        break;
+
+      case USB_GET_STATUS:
+        EP0_buffer[0] = 0x00;
+        EP0_buffer[1] = 0x00;
+        len = SetupLen >= 2 ? 2 : SetupLen;
+        break;
     }
   }
-  else len = 0xff;                          // wrong packet length
 
-  if(len == 0xff) {
+  if(len == 0xFF) {
     SetupReq = 0xFF;
     UEP0_CTRL = bUEP_R_TOG | bUEP_T_TOG | UEP_R_RES_STALL | UEP_T_RES_STALL;//STALL
   }
-  else if(len <= EP0_SIZE) {      // Tx data to host or send 0-length packet
+  else {                          // Tx data to host or send 0-length packet
     UEP0_T_LEN = len;
-    UEP0_CTRL = bUEP_R_TOG | bUEP_T_TOG | UEP_R_RES_ACK | UEP_T_RES_ACK;// Expect DATA1, Answer ACK
-  }
-  else {
-    UEP0_T_LEN = 0;  // Tx data to host or send 0-length packet
     UEP0_CTRL = bUEP_R_TOG | bUEP_T_TOG | UEP_R_RES_ACK | UEP_T_RES_ACK;// Expect DATA1, Answer ACK
   }
 }
@@ -303,7 +155,7 @@ void USB_EP0_IN(void) {
 
     case USB_GET_DESCRIPTOR:
       len = SetupLen >= EP0_SIZE ? EP0_SIZE : SetupLen;
-      USB_EP0_copyDescr(len);                     // copy descriptor to Ep0                                
+      USB_EP0_copyDescr(len);                     // copy descriptor to Ep0
       SetupLen  -= len;
       pDescr    += len;
       UEP0_T_LEN = len;
