@@ -37,7 +37,7 @@
     </filter>
   </defs>
 
-  <!-- Icon: a four-key Push-4 board -->
+  <!-- Icon: a four-key Push-4 board, centered on x=114. -->
   <g filter="url(#shadow)">
     <rect x="28" y="30" width="172" height="172" rx="36" fill="url(#board)"/>
     <rect x="29" y="31" width="170" height="170" rx="35" fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="2"/>
@@ -45,31 +45,35 @@
   <rect x="88" y="20" width="52" height="17" rx="6" fill="url(#usb)" stroke="#000000" stroke-opacity="0.2"/>
   <rect x="97" y="25" width="34" height="7" rx="3" fill="#15171d"/>
 
-  <text x="114" y="73" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace" font-size="8.5" font-weight="600" letter-spacing="1.1" fill="#9ba3b7">CH552G · 16 MHz</text>
+  <text x="114" y="67" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace" font-size="8.5" font-weight="600" letter-spacing="1.1" fill="#9ba3b7">CH552G · 16 MHz</text>
 
-  <g filter="url(#led-blue)"><rect x="54" y="86" width="9" height="9" rx="3" fill="#58c4dd"/></g>
-  <g filter="url(#led-gold)"><rect x="85" y="86" width="9" height="9" rx="3" fill="#f4d35e"/></g>
-  <g filter="url(#led-teal)"><rect x="134" y="86" width="9" height="9" rx="3" fill="#5cd0b3"/></g>
-  <g filter="url(#led-pink)"><rect x="165" y="86" width="9" height="9" rx="3" fill="#ff79c6"/></g>
+  <!-- One LED per key, centered on the key columns. -->
+  <g filter="url(#led-blue)"><rect x="54" y="79" width="9" height="9" rx="3" fill="#58c4dd"/></g>
+  <g filter="url(#led-gold)"><rect x="91" y="79" width="9" height="9" rx="3" fill="#f4d35e"/></g>
+  <g filter="url(#led-teal)"><rect x="128" y="79" width="9" height="9" rx="3" fill="#5cd0b3"/></g>
+  <g filter="url(#led-pink)"><rect x="165" y="79" width="9" height="9" rx="3" fill="#ff79c6"/></g>
 
+  <!-- Four equal keycaps: 140 px inner width = 4 x 29 px keys + 3 x 8 px gaps. -->
   <g filter="url(#shadow)">
-    <rect x="43" y="108" width="30" height="45" rx="9" fill="url(#key)" stroke="#ffffff" stroke-opacity="0.16"/>
-    <rect x="81" y="108" width="30" height="45" rx="9" fill="url(#key)" stroke="#ffffff" stroke-opacity="0.16"/>
-    <rect x="127" y="108" width="30" height="45" rx="9" fill="url(#key)" stroke="#ffffff" stroke-opacity="0.16"/>
-    <rect x="165" y="108" width="30" height="45" rx="9" fill="url(#key)" stroke="#ffffff" stroke-opacity="0.16"/>
+    <rect x="44" y="98" width="29" height="52" rx="9" fill="url(#key)" stroke="#ffffff" stroke-opacity="0.2"/>
+    <rect x="81" y="98" width="29" height="52" rx="9" fill="url(#key)" stroke="#ffffff" stroke-opacity="0.2"/>
+    <rect x="118" y="98" width="29" height="52" rx="9" fill="url(#key)" stroke="#ffffff" stroke-opacity="0.2"/>
+    <rect x="155" y="98" width="29" height="52" rx="9" fill="url(#key)" stroke="#ffffff" stroke-opacity="0.2"/>
   </g>
-  <rect x="44.5" y="109.5" width="27" height="1.6" rx="0.8" fill="#ffffff" fill-opacity="0.28"/>
-  <rect x="82.5" y="109.5" width="27" height="1.6" rx="0.8" fill="#ffffff" fill-opacity="0.28"/>
-  <rect x="128.5" y="109.5" width="27" height="1.6" rx="0.8" fill="#ffffff" fill-opacity="0.28"/>
-  <rect x="166.5" y="109.5" width="27" height="1.6" rx="0.8" fill="#ffffff" fill-opacity="0.28"/>
+  <g fill="#ffffff" fill-opacity="0.28">
+    <rect x="46" y="99.5" width="25" height="1.6" rx="0.8"/>
+    <rect x="83" y="99.5" width="25" height="1.6" rx="0.8"/>
+    <rect x="120" y="99.5" width="25" height="1.6" rx="0.8"/>
+    <rect x="157" y="99.5" width="25" height="1.6" rx="0.8"/>
+  </g>
 
   <g text-anchor="middle" font-family="'STIX Two Text', Georgia, 'Times New Roman', serif" font-size="17" font-weight="600" fill="#f0ede6">
-    <text x="58" y="137">1</text>
-    <text x="96" y="137">2</text>
-    <text x="142" y="137">3</text>
-    <text x="180" y="137">4</text>
+    <text x="58.5" y="130">1</text>
+    <text x="95.5" y="130">2</text>
+    <text x="132.5" y="130">3</text>
+    <text x="169.5" y="130">4</text>
   </g>
-  <text x="107" y="184" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace" font-size="7.5" font-weight="600" letter-spacing="1.5" fill="#7f879a">4-KEY MACROPAD</text>
+  <text x="114" y="177" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace" font-size="7.5" font-weight="600" letter-spacing="1.5" fill="#7f879a">4-KEY MACROPAD</text>
 
   <!-- Wordmark -->
   <g font-family="'STIX Two Text', 'Iowan Old Style', Georgia, 'Times New Roman', serif">
