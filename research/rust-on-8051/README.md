@@ -85,7 +85,8 @@ with an SM83 backend. Out of reach for this project.
 
 What *is* within reach, each small and useful on its own:
 
-1. **Report the SDCC bug** with `sdcc-bug/repro.c`. It affects plain C users too.
+1. **Report the SDCC bug** with `sdcc-bug/repro.c`. It affects plain C users too. Filed as
+   [SDCC bug #4365](https://sourceforge.net/p/sdcc/bugs/4365/) on 2026-12-19.
 2. **An SDCC-friendly mode for llvm-cbe:** emit `p + i` rather than `&p[i]`, C11 spellings
    instead of GCC attributes, and fewer temporaries. That would remove the rewrite step and
    help any SDCC target (8051, Z80, STM8, 6502).

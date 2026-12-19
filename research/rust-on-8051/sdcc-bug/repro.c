@@ -10,6 +10,8 @@
  *
  * Seen with 4.6.0 #16555 (macOS), 4.6.4 #16999 (macOS snapshot) and
  * 4.6.7 #17462 (Linux snapshot, 2026-12-14).
+ *
+ * Reported upstream: https://sourceforge.net/p/sdcc/bugs/4365/
  */
 #include <stdint.h>
 
