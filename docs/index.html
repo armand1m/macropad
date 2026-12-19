@@ -143,18 +143,32 @@
   <div class="container">
     <div class="news-head">
       <p class="eyebrow">Latest release</p>
-      <h2 id="whats-new-title">What's new in <em>v0.1.0</em></h2>
-      <p class="news-meta"><time datetime="2026-12-19">December 19, 2026</time> · <a href="https://github.com/armand1m/macropad/releases/tag/v0.1.0" rel="noopener">Release notes and downloads <span aria-hidden="true">↗</span></a> · <a href="https://github.com/armand1m/macropad/blob/main/CHANGELOG.md" rel="noopener">Full changelog</a> · Already installed? Run <code>push4 update</code>.</p>
+      <h2 id="whats-new-title">What's new in <em>v0.2.0</em></h2>
+      <p class="news-meta"><time datetime="2026-12-19">December 19, 2026</time> · <a href="https://github.com/armand1m/macropad/releases/tag/v0.2.0" rel="noopener">Release notes and downloads <span aria-hidden="true">↗</span></a> · <a href="https://github.com/armand1m/macropad/blob/main/CHANGELOG.md" rel="noopener">Full changelog</a> · Already installed? Run <code>push4 update</code>.</p>
     </div>
     <div class="news-groups">
       <div class="news-group">
         <h3>Features</h3>
         <ul>
-          <li>the <code>.p4</code> layout language, with errors that point at the exact token and suggest fixes (<a href="https://github.com/armand1m/macropad/pull/2" rel="noopener">#2</a>)</li>
-          <li><b>cli:</b> <code>push4</code> uploads a layout live over USB, saves it to flash on request, and flashes firmware in pure Rust (<a href="https://github.com/armand1m/macropad/pull/2" rel="noopener">#2</a>)</li>
-          <li><b>sim:</b> <code>push4 sim</code> runs the real engine in the terminal, no board needed (<a href="https://github.com/armand1m/macropad/pull/2" rel="noopener">#2</a>)</li>
-          <li><b>editor:</b> <code>p4-lsp</code> language server, a VS Code extension, and Vim and Neovim support (<a href="https://github.com/armand1m/macropad/pull/2" rel="noopener">#2</a>)</li>
-          <li>installers for macOS, Linux and Windows that verify SHA-256 checksums (<a href="https://github.com/armand1m/macropad/pull/2" rel="noopener">#2</a>)</li>
+          <li><b>cli:</b> check for and install newer releases (<a href="https://github.com/armand1m/macropad/pull/7" rel="noopener">#7</a>)</li>
+          <li><b>blob:</b> add a MIDI opcode (<a href="https://github.com/armand1m/macropad/pull/6" rel="noopener">#6</a>)</li>
+          <li><b>firmware:</b> send MIDI over a USB-MIDI interface (<a href="https://github.com/armand1m/macropad/pull/6" rel="noopener">#6</a>)</li>
+          <li><b>lang:</b> add midi note, cc and program actions (<a href="https://github.com/armand1m/macropad/pull/6" rel="noopener">#6</a>)</li>
+        </ul>
+      </div>
+      <div class="news-group">
+        <h3>Fixes</h3>
+        <ul>
+          <li><b>brand:</b> align the logo keycaps, LEDs, and labels (<a href="https://github.com/armand1m/macropad/pull/5" rel="noopener">#5</a>)</li>
+        </ul>
+      </div>
+      <div class="news-group">
+        <h3>Performance</h3>
+        <ul>
+          <li><b>firmware:</b> shrink the EP0 standard request handler (<a href="https://github.com/armand1m/macropad/pull/6" rel="noopener">#6</a>)</li>
+          <li><b>firmware:</b> build HID reports in the endpoint buffer (<a href="https://github.com/armand1m/macropad/pull/6" rel="noopener">#6</a>)</li>
+          <li><b>firmware:</b> verify flash words as they&#x27;re written, share one copy loop (<a href="https://github.com/armand1m/macropad/pull/6" rel="noopener">#6</a>)</li>
+          <li><b>firmware:</b> draw every idle effect as one blend per channel (<a href="https://github.com/armand1m/macropad/pull/6" rel="noopener">#6</a>)</li>
         </ul>
       </div>
     </div>

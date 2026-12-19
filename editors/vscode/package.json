@@ -2,7 +2,7 @@
   "name": "p4-push4",
   "displayName": "Push-4 (.p4)",
   "description": "Language support for Push-4 macropad configs: completion with documentation, hover, diagnostics and an outline, powered by p4-lsp.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "armand1m",
   "license": "MIT OR Apache-2.0",
   "repository": {
