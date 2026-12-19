@@ -34,6 +34,17 @@ powershell -ExecutionPolicy Bypass -c "irm https://github.com/armand1m/macropad/
 
 The default folder is `~/.local/bin` on macOS and Linux. On Windows, it is `%LOCALAPPDATA%\Programs\push4\bin`. The installer does not use `sudo` or administrator rights. If the folder is not in `PATH`, the installer shows the command to add it.
 
+### Updates
+
+Once a day, `push4` checks for a newer release and shows a one-line notice after the command output. The check runs in the background and never delays a command. It does not run in scripts or CI (if the output is not a terminal, or if `CI` is set). To turn it off, set `PUSH4_NO_UPDATE_CHECK=1`.
+
+```sh
+push4 update --check    # Is a newer release available?
+push4 update            # Install the newer push4 and p4-lsp in the folder of the current push4
+```
+
+`push4 update` downloads the archive for your computer. Before it replaces a file, it compares the SHA-256 hash with the release's `SHA256SUMS`. A mismatch stops the update, and no file changes. `push4 update` does not change the firmware on the board. If the release notes mention firmware, update it separately with `push4 flash-firmware`. That command writes to flash and asks for confirmation. All changes are in [CHANGELOG.md](CHANGELOG.md).
+
 To install a different version on macOS or Linux, add `--version v0.1.0` or `--install-dir DIR` to `install.sh`. On Windows, download `install.ps1` from [Releases](https://github.com/armand1m/macropad/releases/latest) and run it with `-Version v0.1.0` or `-InstallDir DIR`.
 
 Releases include binaries for macOS (Apple Silicon and Intel), Linux (x86_64 and arm64), and Windows x64. Linux binaries need glibc 2.35 or newer and `libudev`. Prebuilt binaries, `push4-firmware.bin`, and the VS Code extension (`p4-vscode.vsix`) are on [Releases](https://github.com/armand1m/macropad/releases/latest).
@@ -289,11 +300,17 @@ python3 tools/firmware_size.py compare base.json head.json
 
 ### Releases and website
 
-A push of a `vX.Y.Z` tag starts `.github/workflows/release.yml`. The workflow runs `make check` and builds the firmware with pinned SDCC. It builds `push4` and `p4-lsp` for five targets, then packages the VS Code extension. It also tests both installers with a local release fixture. Then it publishes one GitHub Release with fixed asset names and `SHA256SUMS`. A manual Release run is a dry run and publishes nothing.
+Releases are automatic. Each push to `main` with a `feat`, `fix`, `perf`, or breaking commit starts a release. `tools/release.py` calculates the next semantic version from the [Conventional Commits](https://www.conventionalcommits.org/) since the last tag. Then `.github/workflows/release.yml` does these steps:
 
-The tag must match `Cargo.toml`, `Cargo.lock`, `editors/vscode/package.json`, and `editors/vscode/package-lock.json` (`tools/check-version.py`). See [RELEASING.md](RELEASING.md) for the release steps.
+1. It commits the version bump, a new [CHANGELOG.md](CHANGELOG.md) section, and the "What's new" section of the website to `main`.
+2. It runs `make check`, builds the firmware with pinned SDCC, builds `push4` and `p4-lsp` for five targets, and packages the VS Code extension.
+3. It tests both installers with a local release fixture.
+4. It tags the commit and publishes one GitHub Release with the changelog section as notes, fixed asset names, and `SHA256SUMS`.
+5. It deploys the website again.
 
-`.github/workflows/pages.yml` deploys `docs/` to GitHub Pages on each push to `main` that changes `docs/`. The site uses plain HTML, CSS, and JavaScript with local fonts. No build step is necessary. To preview the site, run `python3 -m http.server -d docs 8000`.
+A manual Release run is a dry run: it shows the planned version and notes, and publishes nothing. See [RELEASING.md](RELEASING.md).
+
+`.github/workflows/pages.yml` deploys `docs/` to GitHub Pages after each release and on each push to `main` that changes `docs/`. The site uses plain HTML, CSS, and JavaScript with local fonts. No build step is necessary. To preview the site, run `python3 -m http.server -d docs 8000`.
 
 ### Bootloader protocol
 

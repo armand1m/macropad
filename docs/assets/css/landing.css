@@ -63,6 +63,79 @@
   transform: none;
 }
 
+
+/* ------------------------------------------------------------------ what's new */
+/* Written on every release by tools/release.py from CHANGELOG.md. */
+.news {
+  padding: clamp(48px, 6vw, 80px) 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: radial-gradient(60% 80% at 10% 0%, rgba(244, 211, 94, 0.06), transparent 70%), var(--bg-2);
+}
+.news-head {
+  max-width: 900px;
+  margin-bottom: clamp(24px, 3vw, 36px);
+}
+.news-head h2 {
+  margin-bottom: 0.3em;
+  font-size: clamp(30px, 3.6vw, 46px);
+}
+.news-head h2 em {
+  color: var(--gold);
+  font-style: italic;
+  font-weight: 400;
+}
+.news-meta {
+  margin: 0;
+  color: var(--dim);
+  font-size: 15px;
+  line-height: 1.7;
+}
+.news-meta a {
+  color: var(--blue);
+}
+.news-meta code,
+.news-group code {
+  color: var(--gold);
+}
+.news-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+}
+.news-group {
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.025);
+}
+.news-group h3 {
+  margin: 0 0 12px;
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.news-group ul {
+  margin: 0;
+  padding-left: 1.1em;
+  color: #c8ccd7;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.news-group li + li {
+  margin-top: 8px;
+}
+.news-group b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.news-group a {
+  color: var(--dim);
+}
+
 /* ------------------------------------------------------------------ hero */
 .hero {
   position: relative;

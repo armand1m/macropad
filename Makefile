@@ -1,7 +1,7 @@
 # Everything that can be checked without the board.
 #   make check     lint + test: run before every commit
-#   make test      Rust crates (language, format, flasher, simulator), C engine on the host,
-#                  built firmware (s51 simulator, interrupt safety, budgets)
+#   make test      Rust crates (language, format, flasher, simulator, updater), release tooling,
+#                  C engine on the host, built firmware (s51 simulator, interrupt safety, budgets)
 #   make lint      formatting and lints, without changing files
 #   make fmt       apply the formatters
 #
@@ -22,6 +22,7 @@ check: lint test
 
 test:
 	cargo test --workspace --quiet
+	python3 -m unittest discover -s tools -p 'test_*.py'
 	$(MAKE) -C firmware all test check
 
 lint:

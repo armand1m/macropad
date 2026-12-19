@@ -1,20 +1,33 @@
-# Tag-driven releases (vX.Y.Z): check everything, build the firmware, CLI,
-# language server and VS Code extension, exercise the installers, then publish
-# one GitHub Release. workflow_dispatch runs the same pipeline as a dry run and
-# publishes nothing.
+# Every push to main that carries a feat, fix, perf or breaking change is a
+# release. `plan` reads the Conventional Commits since the last vX.Y.Z tag
+# (tools/release.py), commits the version bump, CHANGELOG.md and the site's
+# "What's new" block to main, and everything after builds that commit: checks,
+# firmware, CLI, language server, VS Code extension and the installers. `publish`
+# tags it, creates the GitHub Release from its CHANGELOG.md section and
+# redeploys the site. Pushes with nothing to release stop after `plan`.
+#
+# workflow_dispatch without a version is a dry run: it shows the planned version
+# and notes, runs every job on the current commit, and pushes, tags and
+# publishes nothing. With a version (e.g. 1.0.0) it releases exactly that.
 name: Release
 
 on:
   push:
-    tags:
-      - "v*"
+    branches: [main]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Release exactly this version (e.g. 1.0.0). Empty: dry run, publish nothing."
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
+# One release at a time, never cancelled: a queued run plans from the newest
+# main, so changes merged while a release builds go out in the next one.
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 env:
@@ -22,11 +35,97 @@ env:
   SDCC_DIR: ${{ github.workspace }}/../sdcc
 
 jobs:
+  plan:
+    name: Plan the release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      publish: ${{ steps.plan.outputs.publish }}
+      sha: ${{ steps.commit.outputs.sha }}
+      build: ${{ steps.plan.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+
+      - name: Next version from the commits since the last tag
+        id: plan
+        env:
+          REQUESTED: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -n "$REQUESTED" ]; then
+            version="${REQUESTED#v}"
+            if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::version must be X.Y.Z, got '$REQUESTED'"
+              exit 1
+            fi
+            if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+              echo "::error::v$version is already tagged"
+              exit 1
+            fi
+          else
+            version="$(python3 tools/release.py plan)"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # A push or a requested version publishes; a dry run only builds.
+          if [ -n "$version" ] && { [ "$GITHUB_EVENT_NAME" = push ] || [ -n "$REQUESTED" ]; }; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -n "$version" ] || [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -z "$version" ]; then
+            echo "Nothing to release: no feat, fix, perf or breaking change since $(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || echo the first commit)." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Bump versions, write CHANGELOG.md and the site
+        if: steps.plan.outputs.version != ''
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          python3 tools/release.py prepare "$VERSION"
+          python3 tools/check-version.py "v$VERSION"
+          {
+            echo "## v$VERSION"
+            echo
+            python3 tools/release.py notes "$VERSION"
+          } >> "$GITHUB_STEP_SUMMARY"
+          git diff --stat
+
+      - name: Commit the release to main
+        id: commit
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          PUBLISH: ${{ steps.plan.outputs.publish }}
+        run: |
+          set -euo pipefail
+          if [ "$PUBLISH" = true ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            # A re-run after a failed build may find main already bumped.
+            if ! git diff --quiet; then
+              git commit -am "chore(release): v$VERSION"
+              # Pushed with GITHUB_TOKEN, so this commit starts no workflow of its own.
+              git push origin "HEAD:$GITHUB_REF_NAME"
+            fi
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
   check:
     name: Checks and firmware
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
 
       - name: System packages (hidapi needs libudev)
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libudev-dev pkg-config
@@ -38,9 +137,11 @@ jobs:
 
       - uses: astral-sh/setup-uv@v6
 
-      - name: Check the tag matches every version
-        if: startsWith(github.ref, 'refs/tags/')
-        run: python3 tools/check-version.py "$GITHUB_REF_NAME"
+      - name: Check the release version matches every version file
+        if: needs.plan.outputs.publish == 'true'
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: python3 tools/check-version.py "v$VERSION"
 
       - uses: actions/cache@v4
         with:
@@ -67,9 +168,14 @@ jobs:
 
   editor:
     name: VS Code extension
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
@@ -92,7 +198,7 @@ jobs:
 
   build:
     name: Binaries (${{ matrix.target }})
-    needs: check
+    needs: [plan, check]
     strategy:
       fail-fast: false
       matrix:
@@ -110,6 +216,9 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
 
       - name: System packages (hidapi needs libudev)
         if: runner.os == 'Linux'
@@ -155,7 +264,7 @@ jobs:
 
   installer-smoke:
     name: Installer smoke test (${{ matrix.runner }})
-    needs: [check, editor, build]
+    needs: [plan, check, editor, build]
     strategy:
       fail-fast: false
       matrix:
@@ -163,6 +272,9 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
 
       - uses: actions/setup-python@v5
         with:
@@ -286,20 +398,26 @@ jobs:
 
   publish:
     name: Publish GitHub Release
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: [check, editor, build, installer-smoke]
+    if: needs.plan.outputs.publish == 'true'
+    needs: [plan, check, editor, build, installer-smoke]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      SHA: ${{ needs.plan.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
 
       - uses: actions/setup-python@v5
         with:
           python-version: "3.x"
 
-      - name: Check the tag matches every version
-        run: python3 tools/check-version.py "$GITHUB_REF_NAME"
+      - name: Check the release version matches every version file
+        run: python3 tools/check-version.py "v$VERSION"
 
       - name: Download firmware
         uses: actions/download-artifact@v4
@@ -327,16 +445,29 @@ jobs:
           cp install.sh install.ps1 dist/
           python3 tools/sha256sums.py dist dist/SHA256SUMS
           ls -lh dist
+          python3 tools/release.py notes "$VERSION" > notes.md
 
-      - name: Create or update the release and upload assets
+      - name: Tag, create or update the release, upload assets
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="$GITHUB_REF_NAME"
-          if ! gh release view "$tag" >/dev/null 2>&1; then
-            prerelease=""
-            case "$tag" in *-*) prerelease="--prerelease" ;; esac
-            gh release create "$tag" --verify-tag --title "Push-4 ${tag#v}" --generate-notes $prerelease
+          tag="v$VERSION"
+          # A re-run finds the tag (and maybe the release) already there.
+          if ! git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$tag" -m "Push-4 $VERSION" "$SHA"
+            git push origin "refs/tags/$tag"
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release edit "$tag" --notes-file notes.md
+          else
+            gh release create "$tag" --verify-tag --title "Push-4 $VERSION" --notes-file notes.md --latest
           fi
           gh release upload "$tag" dist/* --clobber
+
+      - name: Redeploy the site with the new "What's new"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --ref "$GITHUB_REF_NAME"

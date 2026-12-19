@@ -2,6 +2,7 @@
 
 mod device;
 mod sim;
+mod update;
 mod wch;
 
 use anyhow::{bail, Context, Result};
@@ -23,6 +24,12 @@ struct Cli {
 enum Cmd {
     /// Show what the connected macropad is running
     Info,
+    /// Install the newest push4 and p4-lsp release (the board's firmware is not touched)
+    Update {
+        /// Only say whether a newer release exists
+        #[arg(long)]
+        check: bool,
+    },
     /// Check a .p4 config for errors without touching the macropad
     Check { file: PathBuf },
     /// Compile a .p4 config to the binary blob the firmware loads
@@ -105,7 +112,19 @@ fn source_name(s: u8) -> &'static str {
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
-    match cli.cmd {
+    // The daily look for a newer release runs while the command does, and its
+    // notice comes after the command's own output (and errors).
+    let check = match cli.cmd {
+        Cmd::Update { .. } | Cmd::DumpDefault { .. } => update::Background::none(),
+        _ => update::start_check(),
+    };
+    let result = run(cli.cmd);
+    check.finish();
+    result
+}
+
+fn run(cmd: Cmd) -> Result<()> {
+    match cmd {
         Cmd::DumpDefault { out } => {
             std::fs::write(&out, p4_lang::default_config().encode()?)?;
             println!("wrote {}", out.display());
@@ -213,6 +232,7 @@ fn main() -> Result<()> {
             println!("rebooting into the bootloader");
         }
         Cmd::FlashFirmware { file, verify_only, yes } => flash_firmware(file, verify_only, yes)?,
+        Cmd::Update { check } => update::run(check)?,
     }
     Ok(())
 }
