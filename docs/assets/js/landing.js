@@ -562,17 +562,29 @@
       const label = $("#tap-hold-label");
       const cursor = $("#tap-hold-cursor");
       const out = $("#tap-hold-out");
+      const message = (ms) => {
+        if (ms < 200) {
+          return `${ms} ms: released before 200 ms, so it is a <b>tap</b>. The next layer becomes active.`;
+        }
+        if (ms < 3200) {
+          return `${ms} ms: the hold action starts at 200 ms and the macro is waiting. Letting go now <b>cancels it</b>: nothing happens.`;
+        }
+        return `${ms} ms: at 3.2 s the macro reaches <code>bootloader</code>. The chip jumps to the USB bootloader.`;
+      };
+      // Every message sits in the same grid cell, and only the current one is
+      // visible, so the box is always as tall as the longest. Otherwise the text
+      // would change line count mid-drag and move the slider under the finger.
+      out.classList.add("stack");
+      out.innerHTML = [190, 3190, 3500]
+        .map((ms) => `<span aria-hidden="true">${message(ms)}</span>`)
+        .join("");
+      const live = document.createElement("span");
+      out.append(live);
       const draw = () => {
         const ms = Number(range.value);
         label.textContent = `${ms} ms`;
         cursor.style.left = `${(ms / 3500) * 100}%`;
-        if (ms < 200) {
-          out.innerHTML = `${ms} ms: released before 200 ms, so it is a <b>tap</b>. The next layer becomes active.`;
-        } else if (ms < 3200) {
-          out.innerHTML = `${ms} ms: the hold action starts at 200 ms and the macro is waiting. Letting go now <b>cancels it</b>: nothing happens.`;
-        } else {
-          out.innerHTML = `${ms} ms: at 3.2 s the macro reaches <code>bootloader</code>. The chip jumps to the USB bootloader.`;
-        }
+        live.innerHTML = message(ms);
       };
       range.addEventListener("input", draw);
       draw();

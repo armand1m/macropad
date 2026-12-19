@@ -296,7 +296,6 @@ layer media color #0050ff {
         </div>
         <div class="lab-stage">
           <div class="stage-head"><span class="stage-label">Hold duration</span><span class="stage-live" id="tap-hold-label">120 ms</span></div>
-          <input class="range" type="range" id="tap-hold-range" min="0" max="3500" step="10" value="120" aria-label="How long key 4 is held, in milliseconds">
           <div class="hold-track" id="tap-hold-track" aria-hidden="true">
             <span class="hold-seg seg-tap">tap → next layer</span>
             <span class="hold-seg seg-hold">hold started · <code>wait 3s</code></span>
@@ -304,6 +303,7 @@ layer media color #0050ff {
             <i class="hold-cursor" id="tap-hold-cursor"></i>
           </div>
           <p class="stage-note" id="tap-hold-out" aria-live="polite">Released before 200 ms: a <b>tap</b>. The next layer becomes active.</p>
+          <input class="range" type="range" id="tap-hold-range" min="0" max="3500" step="10" value="120" aria-label="How long key 4 is held, in milliseconds">
         </div>
       </div>
 

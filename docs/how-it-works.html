@@ -122,6 +122,7 @@ svg text{font-family:"Source Sans 3",sans-serif}
 .tl .cur{position:absolute;top:0;bottom:0;width:3px;background:#fff;padding:0;box-shadow:0 0 0 1px #000}
 input[type=range]{width:100%;accent-color:var(--gold);min-height:44px}
 .out{font-family:"STIX Two Text",serif;font-size:22px;min-height:2.6em}
+.out{display:grid}.out>*{grid-area:1/1}.out>[aria-hidden]{visibility:hidden}
 
 /* led gallery */
 .fx{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:2px}
@@ -135,7 +136,7 @@ input[type=range]{width:100%;accent-color:var(--gold);min-height:44px}
 .feat b{color:var(--ink)}
 
 /* longevity */
-.ctl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 28px}
+.ctl{margin-top:24px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 28px}
 @media(max-width:600px){.ctl{grid-template-columns:minmax(0,1fr)}}
 .ctl label{font-size:15px;color:var(--dim)}
 .ctl output{font-family:"STIX Two Text",serif;font-size:22px;color:var(--ink);display:block}
@@ -335,10 +336,10 @@ footer{font-size:14px;color:var(--dim)}
   <div class="loop" id="loop"></div>
   <h3>Tap or hold: the clock decides</h3>
   <p>Key 4 is a tap-hold key. When it goes down, the engine doesn't act yet: it starts counting ticks. Release it before the <b>tapping term</b> (40 ticks = 200 ms) and it's a tap. Keep holding and the hold program starts. In the default config, that program waits 3 seconds and then jumps to the USB bootloader. Letting go early kills the program, so nothing happens. Drag to choose how long you hold the key:</p>
-  <label for="hold" class="small">Hold duration</label>
-  <input type="range" id="hold" min="0" max="4000" step="10" value="120">
   <div class="tl" id="tl"></div>
   <div class="out" id="holdout"></div>
+  <label for="hold" class="small">Hold duration</label>
+  <input type="range" id="hold" min="0" max="4000" step="10" value="120">
   <p class="small">Combos work the same way: when a key that belongs to a combo goes down, the engine holds it back for the combo window (10 ticks = 50 ms). If the other key arrives in time, the combo fires. If not, the held keys are replayed as normal presses.</p>
 </section>
 
@@ -378,11 +379,11 @@ footer{font-size:14px;color:var(--dim)}
     </div>
   </div>
   <h3>How long until the rated limit?</h3>
+  <div class="life" id="life"></div>
   <div class="ctl">
     <div><label for="edits">Config changes you try per day</label><output id="eo"></output><input type="range" id="edits" min="1" max="100" value="15"></div>
     <div><label for="saves">Times per week you keep a result (save)</label><output id="so"></output><input type="range" id="saves" min="1" max="70" value="3"></div>
   </div>
-  <div class="life" id="life"></div>
   <p class="small">Time until the flash region reaches its rated cycles. The bars are on a log scale, capped at 100 years. 10K-cycle internal flash is typical of STM32- and CH32V-class chips. The RP2040 example assumes Winbond W25Q-class external flash (100K cycles per sector) with 16 slots.</p>
 </section>
 
@@ -530,11 +531,15 @@ $('loop').innerHTML=[['Read pins','4 switches, active low'],['Debounce','stable 
 /* ---------- tap/hold widget ---------- */
 const HOLDP=bindPtrs(bindOf(0,3))[2];let holdTicks=0;{let o=HOLDP;while(B[o]!==0){if(B[o]===10)holdTicks+=B[o+1];o+=opLen(o)}}
 const T1=TERM*5,T2=T1+holdTicks*5,TMAX=4000;
+const holdMsg=v=>v<T1?`${v} ms: released before ${T1} ms, so it's a <span class="data">tap</span>. Next layer.`
+   :v<T2?`${v} ms: the hold program started at ${T1} ms and is still in its <code>WAIT</code>s. Letting go <span class="c">kills it</span>: nothing happens.`
+   :`${v} ms: the program reached <code>BOOTLOADER</code> at ${T2.toLocaleString('en-US')} ms. LEDs turn orange and the chip jumps to <span class="warn">the USB bootloader</span>.`;
+/* all messages share one grid cell (only the live one visible), so the text never changes height and moves the slider below it mid-drag */
+$('holdout').innerHTML=[T1-10,T2-10,TMAX].map(v=>`<span aria-hidden="true">${holdMsg(v)}</span>`).join('')+'<span></span>';
+const holdLive=$('holdout').lastChild;
 const drawTL=()=>{const v=+$('hold').value;
   $('tl').innerHTML=`<div style="width:${T1/TMAX*100}%;background:var(--teal)">tap</div><div style="width:${(T2-T1)/TMAX*100}%;background:var(--gold)">hold program running: waiting</div><div style="flex:1;background:var(--red)">boot</div><i class="cur" style="left:calc(${v/TMAX*100}% - 1px)"></i>`;
-  $('holdout').innerHTML=v<T1?`${v} ms: released before ${T1} ms, so it's a <span class="data">tap</span>. Next layer.`
-   :v<T2?`${v} ms: the hold program started at ${T1} ms and is still in its <code>WAIT</code>s. Letting go <span class="c">kills it</span>: nothing happens.`
-   :`${v} ms: the program reached <code>BOOTLOADER</code> at ${T2.toLocaleString('en-US')} ms. LEDs turn orange and the chip jumps to <span class="warn">the USB bootloader</span>.`};
+  holdLive.innerHTML=holdMsg(v)};
 $('hold').addEventListener('input',drawTL);drawTL();
 
 /* ---------- simulator ---------- */
