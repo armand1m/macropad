@@ -1,0 +1,4 @@
+# Pinned so CI and local builds agree: a newer clippy can add lints that fail `make lint`.
+[toolchain]
+channel = "1.92.0"
+components = ["clippy", "rustfmt"]

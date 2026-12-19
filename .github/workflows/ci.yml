@@ -1,0 +1,119 @@
+# Every check runs on every push and pull request: the same `make check` as locally
+# (lint; Rust tests; the C engine on the host; the 8051 firmware in the s51 simulator).
+# Pull requests also get a comment with the firmware's flash, RAM and stack deltas.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  SDCC_DIR: ${{ github.workspace }}/../sdcc
+
+jobs:
+  check:
+    name: make check
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: System packages (hidapi needs libudev)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libudev-dev pkg-config
+
+      - name: Rust (version from rust-toolchain.toml)
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: astral-sh/setup-uv@v6  # clang-format and ruff run through uvx
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.SDCC_DIR }}
+          key: sdcc-${{ runner.os }}-${{ hashFiles('tools/install-sdcc.sh') }}
+
+      - name: SDCC
+        run: |
+          tools/install-sdcc.sh "$SDCC_DIR"
+          echo "$SDCC_DIR/bin" >> "$GITHUB_PATH"
+
+      - run: make check
+
+      - name: Firmware size
+        run: |
+          python3 tools/firmware_size.py measure firmware/build > firmware/build/size.json
+          python3 tools/firmware_size.py summary firmware/build/size.json | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: |
+            firmware/build/push4.bin
+            firmware/build/push4.ihx
+            firmware/build/size.json
+
+  size:
+    name: firmware size report
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.SDCC_DIR }}
+          key: sdcc-${{ runner.os }}-${{ hashFiles('tools/install-sdcc.sh') }}
+
+      - name: SDCC
+        run: |
+          tools/install-sdcc.sh "$SDCC_DIR"
+          echo "$SDCC_DIR/bin" >> "$GITHUB_PATH"
+
+      - name: Measure this PR and its merge base
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          make -C firmware
+          python3 tools/firmware_size.py measure firmware/build > "$RUNNER_TEMP/head.json"
+          git worktree add "$RUNNER_TEMP/base" "$(git merge-base "$BASE" "$HEAD")"
+          # The base is measured with this PR's tool, so a change to the tool can't skew it.
+          if make -C "$RUNNER_TEMP/base/firmware"; then
+            python3 tools/firmware_size.py measure "$RUNNER_TEMP/base/firmware/build" > "$RUNNER_TEMP/base.json"
+            python3 tools/firmware_size.py compare "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/head.json" > "$RUNNER_TEMP/comment.md"
+          else
+            { echo "<!-- firmware-size-report -->"; echo "### Firmware size"; echo
+              echo "The base commit didn't build, so there's nothing to compare with."
+              python3 tools/firmware_size.py summary "$RUNNER_TEMP/head.json"; } > "$RUNNER_TEMP/comment.md"
+          fi
+          cat "$RUNNER_TEMP/comment.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Comment on the pull request
+        # A fork's pull request gets a read-only token: the report stays in the job summary.
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # One comment per PR, updated in place on every push.
+          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+                 --jq '.[] | select(.body | startswith("<!-- firmware-size-report -->")) | .id' | head -n1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@"$RUNNER_TEMP/comment.md" > /dev/null
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@"$RUNNER_TEMP/comment.md" > /dev/null
+          fi

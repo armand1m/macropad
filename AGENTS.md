@@ -51,6 +51,11 @@ cargo run -q -p p4-cli -- check|upload|info|read|save ...
 make -C firmware flash                      # = push4 flash-firmware: a flash write, see above
 ```
 
+CI runs the same `make check` on every push and PR, and comments firmware size deltas on
+PRs (`tools/firmware_size.py`). Its SDCC (4.6.0) and Rust (1.92.0) are pinned; sizes are
+only comparable between builds from the same SDCC, so bump `tools/install-sdcc.sh` and the
+local compiler together.
+
 `make test` runs: Rust tests (language, format, flasher against a fake bootloader, simulator),
 the C engine on the host (`firmware/test/engine_test.c`), and `firmware/test/check_firmware.py`,
 which inspects the compiled 8051 build and runs it in SDCC's `s51` simulator.

@@ -194,6 +194,17 @@ upstream's layout), and ruff on the Python. clang-format and ruff run through
 [uv](https://docs.astral.sh/uv/)'s `uvx` at pinned versions, so nothing else needs
 installing. The firmware builds with no warnings, and SDCC treats any new one as an error.
 
+**CI** (`.github/workflows/ci.yml`) runs `make check` on every push and pull request,
+with SDCC 4.6.0 pinned by checksum (`tools/install-sdcc.sh`) and Rust pinned by
+`rust-toolchain.toml`. On a pull request it also builds the firmware at the merge base
+and comments the change in flash, RAM and stack headroom, by module and by function
+(`tools/firmware_size.py`). Run the comparison locally with:
+
+```sh
+python3 tools/firmware_size.py measure firmware/build > head.json
+python3 tools/firmware_size.py compare base.json head.json
+```
+
 `push4 flash-firmware` speaks WCH's bootloader protocol itself (over `nusb`, no libusb).
 It erases only the 12 KB code area, so saved configs survive. `--verify-only` checks
 what the board runs without writing anything. Its packets are pinned to
