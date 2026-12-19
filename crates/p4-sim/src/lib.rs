@@ -213,6 +213,49 @@ mod tests {
         assert!(Sim::new(&blob).err().unwrap().contains("CRC"));
     }
 
+    // Regression (PR #1 review): `layer while` released with POP of layer 0, which isn't on
+    // the stack, so the pad stayed on the momentary layer.
+    #[test]
+    fn layer_while_returns_to_the_base_layer_on_release() {
+        let mut s = sim("layer main { k1 layer while fn } layer fn { k2 a }");
+        s.set_keys(1);
+        s.run(50);
+        assert_eq!(s.layer(), 1);
+        s.set_keys(0);
+        s.run(50);
+        assert_eq!(s.layer(), 0);
+    }
+
+    // Regression (PR #1 review): a combo held for a single tick ran its release beside its
+    // press in the same tick, so the host only ever saw the release.
+    #[test]
+    fn a_one_tick_combo_reaches_the_host() {
+        let mut s = sim(p4_lang::DEMO_SOURCE); // k1+k3 -> media mute
+        s.run(20);
+        s.set_keys(0b0101);
+        let mut ev = s.run(5);
+        s.set_keys(0);
+        ev.extend(s.run(100));
+        assert_eq!(reports(&ev), [Report::Consumer(0xE2), Report::Consumer(0)], "{ev:#?}");
+    }
+
+    // Regression (PR #1 review): each repeat of a shortcut pressed its modifiers again but
+    // the release lifted them once, so Cmd stayed held for every key after.
+    #[test]
+    fn a_repeating_shortcut_leaves_no_modifier_held() {
+        let mut s = sim("layer a { k1 cmd+c repeat 20ms  k2 a }");
+        s.set_keys(1);
+        let mut ev = s.run(100);
+        let taps = ev.iter().filter(|e| matches!(e.report, Report::Keyboard { keys, .. } if keys[0] == 0x06)).count();
+        assert!(taps >= 4, "it repeats: {ev:#?}");
+        s.set_keys(0);
+        ev.extend(s.run(50));
+        let last = ev.iter().rev().find(|e| matches!(e.report, Report::Keyboard { .. })).unwrap();
+        assert_eq!(last.report, Report::Keyboard { mods: 0, keys: [0; 6] }, "{ev:#?}");
+        let ev = tap(&mut s, 0b0010);
+        assert_eq!(ev[0].report, Report::Keyboard { mods: 0, keys: [0x04, 0, 0, 0, 0, 0] });
+    }
+
     #[test]
     fn macros_type_text_over_time() {
         let mut s = sim("layer a { k1 { type \"hi\"  wait 100ms  cmd+v } }");

@@ -445,12 +445,28 @@ impl<'a> Ctx<'a> {
         match b {
             BindingExpr::None => None,
             BindingExpr::Single { action, repeat } => {
-                let (press, release) = self.single(action)?;
+                let (mut press, mut release) = self.single(action)?;
                 let repeat_ticks = match repeat {
                     None => 0,
                     Some(r) => {
                         let ms = self.duration_ms(r)?;
-                        self.ticks(ms, &r.span, "a repeat interval", 1)
+                        let ticks = self.ticks(ms, &r.span, "a repeat interval", 1);
+                        match &action.v {
+                            // Each repeat runs the press program again. A shortcut's press
+                            // counts its modifiers, so a repeated one is a tap each time:
+                            // otherwise the release balances only the first press.
+                            Action::Shortcut(_) => {
+                                if let [Op::KeyDown { mods, usage }] = press[..] {
+                                    press = vec![Op::KeyTap { mods, usage }];
+                                    release = vec![];
+                                }
+                            }
+                            Action::Layer(LayerAction::While, _) => {
+                                self.err(&r.span, "`layer while` can't repeat", "remove this repeat");
+                            }
+                            _ => {}
+                        }
+                        ticks
                     }
                 };
                 Some(Binding::Simple { press, release, repeat_ticks })
@@ -477,7 +493,7 @@ impl<'a> Ctx<'a> {
             }
             Action::Layer(LayerAction::While, Some(t)) => {
                 let l = self.layer_ref(t)?;
-                (vec![Op::Layer { op: layer_op::PUSH, layer: l }], vec![Op::Layer { op: layer_op::POP, layer: 0 }])
+                (vec![Op::Layer { op: layer_op::PUSH, layer: l }], vec![Op::Layer { op: layer_op::POP, layer: l }])
             }
             Action::Block(items) => (self.program(items)?, vec![]),
             _ => {

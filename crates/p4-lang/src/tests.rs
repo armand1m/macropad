@@ -100,7 +100,7 @@ fn layer_actions_resolve_names() {
         k[0],
         Some(Binding::Simple {
             press: vec![Op::Layer { op: layer_op::PUSH, layer: 1 }],
-            release: vec![Op::Layer { op: layer_op::POP, layer: 0 }],
+            release: vec![Op::Layer { op: layer_op::POP, layer: 1 }],
             repeat_ticks: 0
         })
     );

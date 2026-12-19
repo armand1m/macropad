@@ -49,7 +49,7 @@ static XDATA task_t T[NTASKS];
 static DATA task_t cur;
 static XDATA uint8_t n_layers, base_layer, toggle_prev, msp, mstack[MSTACK];
 static XDATA uint16_t blob_len;
-static XDATA uint8_t prev_keys, combo_keys, pend_mask, pend_timer, combo_mask;
+static XDATA uint8_t prev_keys, combo_keys, pend_mask, pend_timer, combo_mask, combo_task;
 static XDATA uint16_t combo_bind, combo_table;
 
 static XDATA uint8_t kb_keys[6], mod_cnt[8];
@@ -460,21 +460,23 @@ static void key_press(uint8_t k) {
     key->state = KS_TH_WAIT;
 }
 
+// Start binding b's release program. If its press program (task) hasn't finished, as when
+// a key or combo presses and releases in the same tick, run the release after it rather
+// than beside it: otherwise both change the report in one tick and the host only ever
+// sees the release.
+static void spawn_release(uint8_t task, XDATA uint8_t *b, uint8_t owner) {
+  XDATA task_t *t = &T[task];
+  if(task < NTASKS && t->pc && t->owner == owner && !t->next)
+    t->next = rd16p(b + 3);
+  else
+    spawn(b, 3, 0, owner);
+}
+
 static void key_release(uint8_t k) {
   XDATA key_t *key = &K[k];
   XDATA uint8_t *b = &cfg[key->bind];
-  XDATA task_t *t;
   switch(key->state) {
-    case KS_SIMPLE:
-      // If the press program hasn't finished (a replayed combo key presses and releases
-      // in the same tick), run the release after it rather than beside it: otherwise
-      // both change the report in one tick and the host only ever sees the release.
-      t = &T[key->task];
-      if(key->task < NTASKS && t->pc && t->owner == k + 1 && !t->next)
-        t->next = rd16p(b + 3);
-      else
-        spawn(b, 3, 0, k + 1);
-      break;
+    case KS_SIMPLE: spawn_release(key->task, b, k + 1); break;
     case KS_TH_WAIT: spawn(b, 1, 3, k + 1); break;  // tap
     case KS_TH_HOLD:
       task_kill(key->task, k + 1);                  // e.g. cancel "hold 3 s -> bootloader"
@@ -517,7 +519,7 @@ static void combo_fire(uint8_t mask, uint16_t off) {
       K[k].state = KS_COMBO;
       press_fx_start(k);
     }
-  spawn(&cfg[off], 1, cfg[off] == BIND_SIMPLE ? 0 : 3, COMBO_OWNER);
+  combo_task = spawn(&cfg[off], 1, cfg[off] == BIND_SIMPLE ? 0 : 3, COMBO_OWNER);
 }
 
 static void keys_update(uint8_t keys) {
@@ -555,7 +557,8 @@ static void keys_update(uint8_t keys) {
         key_press(k);
     } else if(up & bit) {
       if(K[k].state == KS_COMBO) {
-        if(combo_mask && cfg[combo_bind] == BIND_SIMPLE) spawn(&cfg[combo_bind], 3, 0, COMBO_OWNER);
+        if(combo_mask && cfg[combo_bind] == BIND_SIMPLE)
+          spawn_release(combo_task, &cfg[combo_bind], COMBO_OWNER);
         combo_mask = 0;
         K[k].state = KS_IDLE;
       } else if(!(pend_mask & bit))
