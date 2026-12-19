@@ -157,7 +157,17 @@ Size comes from the shape of the C:
 
 ## Conventions
 
-- Commit messages explain *why*. Keep commits focused, and run `make check` first.
+- Commits follow [Conventional Commits](https://www.conventionalcommits.org/):
+  `type(scope): summary`, in the imperative and lower case, with no trailing period.
+  - Types: `feat`, `fix`, `perf`, `refactor`, `test`, `docs`, `ci`, `build`, `chore`.
+    Size reductions in the firmware are `perf`.
+  - Scopes: `firmware`, `lang`, `blob`, `cli`, `sim`, `flasher`, `editor`, `research`,
+    `ci`. Leave it out when a change spans several.
+  - A change to the blob format or the USB protocol that old firmware or tools can't
+    read is breaking: `feat(blob)!:` plus a `BREAKING CHANGE:` footer.
+  - The body explains *why*. Examples: `fix(firmware): detach USB before jumping to the
+    bootloader`, `perf(firmware): run tasks from internal RAM`.
+- Keep commits focused, and run `make check` first.
 - Formatting: `make fmt`. C formatting covers only our files (`C_SOURCES` in the root
   Makefile). Dense tables and inline `__asm` sit between `// clang-format off` and `on`:
   clang-format can't parse SDCC assembly and mangles it. After formatting C, confirm
