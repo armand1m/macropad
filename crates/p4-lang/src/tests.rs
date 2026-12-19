@@ -260,3 +260,61 @@ fn names_round_trip_for_display() {
     }
     assert_eq!(layer_names(DEFAULT_SOURCE), ["media", "volume", "edit", "system"]);
 }
+
+/// Words the parser, the lowering pass and the name tables accept: match arms
+/// (`"word" =>`, `"word" |`), `at_word("word")`, `== "word"`, and table entries
+/// (`("word", 0x..)`). Read from the source, so a new word can't be forgotten.
+/// `shortcut_hint` is left out: its words (`copy`, `undo`, ...) are mistakes it
+/// suggests a fix for, and the editor shouldn't make them look valid.
+fn language_words() -> std::collections::BTreeSet<String> {
+    let names = include_str!("names.rs");
+    let hint = names.find("pub fn shortcut_hint").expect("shortcut_hint moved");
+    let hint_end = hint + names[hint..].find("\n}\n").expect("end of shortcut_hint");
+    let names = format!("{}{}", &names[..hint], &names[hint_end..]);
+    let mut words = std::collections::BTreeSet::new();
+    for src in [include_str!("parser.rs"), include_str!("lower.rs"), names.as_str()] {
+        for (i, _) in src.match_indices('"') {
+            let rest = &src[i + 1..];
+            let len = rest.bytes().take_while(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'_').count();
+            if len == 0 || rest.as_bytes().get(len) != Some(&b'"') {
+                continue;
+            }
+            let (before, after) = (src[..i].trim_end(), rest[len + 1..].trim_start());
+            if after.starts_with("=>")
+                || after.starts_with('|')
+                || before.ends_with("at_word(")
+                || before.ends_with("==")
+                || (before.ends_with('(') && after.starts_with(", 0x"))
+            {
+                words.insert(rest[..len].to_string());
+            }
+        }
+    }
+    words
+}
+
+/// editors/vim/syntax/p4.vim highlights every word of the language.
+#[test]
+fn vim_syntax_knows_every_word() {
+    let vim = include_str!("../../../editors/vim/syntax/p4.vim");
+    let mut listed = std::collections::HashSet::new();
+    for line in vim.lines().map(str::trim_start) {
+        if let Some(rest) = line.strip_prefix("syntax keyword ") {
+            // `syntax keyword GROUP word word ... [option=value]`
+            listed.extend(rest.split_whitespace().skip(1).take_while(|w| !w.contains('=')));
+        } else if line.starts_with("syntax match ") {
+            // words matched by pattern, written `\<word\>`
+            for part in line.split("\\<").skip(1) {
+                if let Some(word) = part.split("\\>").next() {
+                    listed.insert(word);
+                }
+            }
+        }
+    }
+    let words = language_words();
+    for sample in ["device", "tapping_term", "rainbow", "dim", "keydown", "k4", "cmd", "pagedown", "volume_up"] {
+        assert!(words.contains(sample), "language_words() missed `{sample}`: the extraction broke");
+    }
+    let missing: Vec<_> = words.iter().filter(|w| !listed.contains(w.as_str())).collect();
+    assert!(missing.is_empty(), "editors/vim/syntax/p4.vim doesn't highlight: {missing:?}");
+}

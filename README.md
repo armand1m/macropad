@@ -133,6 +133,20 @@ Steps are `tap K`, `hold K 300ms`, `press K`, `release K` and `wait 1s`, where `
 1-4 or a chord like `1+3`. Here `key shift` comes at +300 ms rather than at the 250 ms
 tapping term: key 1 is part of a combo, so the engine first waits the 50 ms combo window.
 
+## Editor support
+
+`editors/vim/` adds `.p4` support to Vim and Neovim: syntax highlighting, each `#rrggbb`
+drawn in its own colour, `#` comments for your comment plugin, and indentation. With
+vim-plug:
+
+```vim
+Plug '~/Projects/macropad', { 'rtp': 'editors/vim' }
+```
+
+or without a plugin manager, `set runtimepath+=~/Projects/macropad/editors/vim` before
+`filetype plugin indent on`. Set `let g:p4_color_swatches = 0` to turn the swatches off.
+A test fails if the language gains a word the syntax file doesn't highlight.
+
 ## Flash wear
 
 The CH552's program flash is rated for only about **200 writes**. So:
@@ -153,6 +167,7 @@ The CH552's program flash is rated for only about **200 writes**. So:
 | `crates/p4-cli` | `push4`: check, sim, build, upload, save, flash-firmware, and more |
 | `firmware/` | the C engine running on the chip (SDCC): keys, tap-hold, combos, macros, LEDs, USB |
 | `examples/` | `default.p4` (compiled into the firmware as its fallback) and `demo.p4` |
+| `editors/vim/` | `.p4` syntax highlighting, colour swatches and indentation for Vim and Neovim |
 | `research/rust-on-8051/` | an experiment running Rust on the chip itself, and its findings |
 
 The chip is an 8051, which Rust can't target, so the code on the chip is C and everything
@@ -162,7 +177,8 @@ around it is Rust. The Rust side generates the C header and the built-in config
 ## Development
 
 ```sh
-make test                       # everything that needs no board
+make check                      # lint + test: everything that needs no board
+make fmt                        # format Rust, C and Python
 make -C firmware                # build the firmware (needs `brew install sdcc`)
 make -C firmware flash          # update it (= push4 flash-firmware): writes and verifies, keeps saved configs
 ```
@@ -171,6 +187,12 @@ make -C firmware flash          # update it (= push4 flash-firmware): writes and
 and checks on the compiled 8051 firmware in SDCC's `s51` simulator
 (`firmware/test/check_firmware.py`). Each bug found on the real chip has a test that fails
 if it comes back.
+
+`make lint` checks formatting and lints without changing anything: rustfmt and clippy
+(warnings are errors), clang-format on the C we wrote (the vendored CH55x files keep
+upstream's layout), and ruff on the Python. clang-format and ruff run through
+[uv](https://docs.astral.sh/uv/)'s `uvx` at pinned versions, so nothing else needs
+installing. The firmware builds with no warnings, and SDCC treats any new one as an error.
 
 `push4 flash-firmware` speaks WCH's bootloader protocol itself (over `nusb`, no libusb).
 It erases only the 12 KB code area, so saved configs survive. `--verify-only` checks

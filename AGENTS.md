@@ -10,7 +10,7 @@ The CH552's program flash is rated for **about 200 write cycles** (CH552DS1 §6.
 have been used (as of 2026-12-19). Every firmware update costs one, and so does every
 `push4 save`, spread over 4 config slots.
 
-- **Never flash to "try something".** Prove changes first with `make test`, `push4 sim`
+- **Never flash to "try something".** Prove changes first with `make check`, `push4 sim`
   and the `s51` simulator (below), and flash only to ship a finished, tested change.
   Batch firmware changes into one release. Tell the user before flashing.
 - `push4 flash-firmware --verify-only` checks what the board runs **without writing**.
@@ -43,7 +43,8 @@ can't target, so the engine is C (SDCC) and everything else is Rust.
 ## Commands
 
 ```sh
-make test                                   # everything that needs no board: run before every commit
+make check                                  # lint + test, needs no board: run before every commit
+make fmt                                    # rustfmt, clang-format, ruff (pinned, via uvx)
 make -C firmware                            # build; prints flash use (limit 12,288 B)
 cargo run -q -p p4-cli -- sim FILE.p4 --script "tap 4; hold 1 400ms"   # engine timeline, no board
 cargo run -q -p p4-cli -- check|upload|info|read|save ...
@@ -134,7 +135,13 @@ reproduce in `s51` before flashing a fix.
 
 ## Conventions
 
-- Commit messages explain *why*. Keep commits focused, and run `make test` first.
+- Commit messages explain *why*. Keep commits focused, and run `make check` first.
+- Formatting: `make fmt`. C formatting covers only our files (`C_SOURCES` in the root
+  Makefile). Dense tables and inline `__asm` sit between `// clang-format off` and `on`:
+  clang-format can't parse SDCC assembly and mangles it. After formatting C, confirm
+  `firmware/build/push4.ihx` is byte-identical to the build before.
+- The firmware builds with SDCC `--Werror` and no warnings. Keep it that way.
+- A new language word must go into `editors/vim/syntax/p4.vim` as well; a test enforces it.
 - New behaviour gets a test, and bugs found on hardware get a regression test that fails
   without the fix.
 - Prefer checking timing and LED behaviour with `push4 sim --script` before any hardware test.
