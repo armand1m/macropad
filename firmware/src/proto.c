@@ -27,13 +27,6 @@ static __xdata uint8_t source = SRC_BUILTIN;
 static __xdata uint16_t upload_len;
 static __xdata uint8_t uploading;
 
-uint8_t proto_source(void) {
-  return source;
-}
-void proto_set_source(uint8_t src) {
-  source = src;
-}
-
 // ---- ISR side ----------------------------------------------------------------------
 void proto_set_report(__xdata uint8_t *buf, uint8_t len) {
   uint8_t i;
@@ -87,9 +80,11 @@ void proto_poll(void) {
       d[2] = FW_VERSION_MAJOR;
       d[3] = FW_VERSION_MINOR;
       d[4] = (uint8_t)BLOB_MAX;            d[5] = (uint8_t)(BLOB_MAX >> 8);
-      d[6] = (uint8_t)engine_blob_len();   d[7] = (uint8_t)(engine_blob_len() >> 8);
+      off = engine_blob_len();
+      d[6] = (uint8_t)off;                 d[7] = (uint8_t)(off >> 8);
       d[8] = source;
-      d[9] = (uint8_t)store_seq();         d[10] = (uint8_t)(store_seq() >> 8);
+      off = store_seq();
+      d[9] = (uint8_t)off;                 d[10] = (uint8_t)(off >> 8);
       d[11] = STORE_SLOT_COUNT;
       d[12] = cfg[HDR_N_LAYERS];
       d[13] = engine_layer();
@@ -124,7 +119,8 @@ void proto_poll(void) {
       if(uploading) { st = ST_BAD_CMD; break; }
       st = store_save();
       if(st == ST_OK) source = SRC_FLASH;
-      d[0] = (uint8_t)store_seq(); d[1] = (uint8_t)(store_seq() >> 8);
+      off = store_seq();
+      d[0] = (uint8_t)off; d[1] = (uint8_t)(off >> 8);
       for(i = 0; i < 6; i++) d[2 + i] = store_diag[i];
       break;
 

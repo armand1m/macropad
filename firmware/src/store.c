@@ -109,46 +109,42 @@ static uint8_t flash_word(uint16_t addr, uint8_t a, uint8_t b) {
   return 0;
 }
 
+// How many leading bytes of the slot body at p match cfg (len when all do).
+static uint16_t matching(__code const uint8_t *p, uint16_t len) {
+  uint16_t i;
+  for(i = 0; i < len && p[i] == cfg[i]; i++);
+  return i;
+}
+
 uint8_t store_save(void) {
-  uint16_t len = engine_blob_len(), i, base, seq;
-  uint8_t slot, ok = 1;
+  uint16_t len = engine_blob_len(), i, base, seq = store_seq() + 1;
+  uint8_t slot = (uint8_t)(cur_slot + 1) & (STORE_SLOT_COUNT - 1), ok = 1;  // 0xFF + 1 = slot 0
   __code const uint8_t *p;
 
   // unchanged since the last save? don't spend a flash cycle
   store_diag[0] = SAVE_OK;
-  if(cur_slot != 0xFF) {
-    p = slot_ptr(cur_slot) + STORE_SLOT_HEADER;
-    for(i = 0; i < len && p[i] == cfg[i]; i++);
-    if(i == len) return ST_OK;
-  }
+  if(cur_slot != 0xFF && matching(slot_ptr(cur_slot) + STORE_SLOT_HEADER, len) == len) return ST_OK;
 
-  slot = (cur_slot == 0xFF) ? 0 : (cur_slot + 1) % STORE_SLOT_COUNT;
-  seq = (cur_slot == 0xFF) ? 1 : cur_seq + 1;
   base = STORE_FLASH_BASE + (uint16_t)slot * STORE_SLOT_SIZE;
-
   flash_unlock(1);
-  // blob first, header last: a torn write leaves a slot that fails its CRC
+  // blob first, header last: a torn write leaves a slot that fails its CRC. An odd
+  // length writes one byte past the blob, which the CRC doesn't cover.
   for(i = 0; ok && i < len; i += 2)
-    ok = flash_word(base + STORE_SLOT_HEADER + i, cfg[i], (i + 1 < len) ? cfg[i + 1] : 0xFF);
+    ok = flash_word(base + STORE_SLOT_HEADER + i, cfg[i], cfg[i + 1]);
   if(ok) ok = flash_word(base, (uint8_t)seq, (uint8_t)(seq >> 8));
   if(ok) ok = flash_word(base + 2, (uint8_t)~seq, (uint8_t)(~seq >> 8));
   flash_unlock(0);
 
   // verify by reading back through the code address space
   p = slot_ptr(slot);
-  if(ok && p[0] != (uint8_t)seq) {
+  if(ok && (rd16c(p) != seq || !slot_header_ok(slot))) {
     diag_mismatch(base, (uint8_t)seq, p[0]);
     ok = 0;
   }
-  if(ok && !slot_header_ok(slot)) {
-    diag_mismatch(base + 2, (uint8_t)~seq, p[2]);
+  if(ok && (i = matching(p + STORE_SLOT_HEADER, len)) != len) {
+    diag_mismatch(base + STORE_SLOT_HEADER + i, cfg[i], p[STORE_SLOT_HEADER + i]);
     ok = 0;
   }
-  for(i = 0; ok && i < len; i++)
-    if(p[STORE_SLOT_HEADER + i] != cfg[i]) {
-      diag_mismatch(base + STORE_SLOT_HEADER + i, cfg[i], p[STORE_SLOT_HEADER + i]);
-      ok = 0;
-    }
   if(!ok) return ST_FLASH;
 
   cur_slot = slot;

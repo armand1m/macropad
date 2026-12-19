@@ -5,8 +5,10 @@
 
 #ifdef __SDCC
 #define XDATA __xdata
+#define DATA  __data
 #define CODE  __code
 #else
 #define XDATA
+#define DATA
 #define CODE
 #endif

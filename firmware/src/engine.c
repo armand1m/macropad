@@ -44,6 +44,9 @@ typedef struct {
 // ---- state --------------------------------------------------------------------------
 static XDATA key_t K[NKEYS];
 static XDATA task_t T[NTASKS];
+// The task being run, copied out of T: the 8051 reaches directly addressed internal RAM
+// with far smaller code than fields behind an xRAM pointer.
+static DATA task_t cur;
 static XDATA uint8_t n_layers, base_layer, toggle_prev, msp, mstack[MSTACK];
 static XDATA uint16_t blob_len;
 static XDATA uint8_t prev_keys, combo_keys, pend_mask, pend_timer, combo_mask;
@@ -178,13 +181,13 @@ static int8_t sat_add(int8_t a, int8_t b) {
 
 // ---- layers ---------------------------------------------------------------------------
 static void layer_op(uint8_t sub, uint8_t l) {
-  uint8_t i;
-  if(l >= n_layers) l = 0;
+  uint8_t i, b = base_layer, n = n_layers;  // locals: far smaller than xRAM on the 8051
+  if(l >= n) l = 0;
   // clang-format off
   switch(sub) {
-    case LAYER_NEXT: base_layer = (base_layer + 1 >= n_layers) ? 0 : base_layer + 1; break;
-    case LAYER_PREV: base_layer = base_layer ? base_layer - 1 : n_layers - 1; break;
-    case LAYER_TO:   base_layer = l; break;
+    case LAYER_NEXT: if(++b >= n) b = 0; break;
+    case LAYER_PREV: b = (b ? b : n) - 1; break;
+    case LAYER_TO:   b = l; break;
     case LAYER_PUSH: if(msp < MSTACK) mstack[msp++] = l; break;
     case LAYER_POP:                                   // remove the topmost l
       for(i = msp; i; i--) {
@@ -196,17 +199,21 @@ static void layer_op(uint8_t sub, uint8_t l) {
       }
       break;
     case LAYER_TOGGLE:
-      if(base_layer == l) base_layer = toggle_prev;
-      else { toggle_prev = base_layer; base_layer = l; }
+      if(b == l) b = toggle_prev;
+      else { toggle_prev = b; b = l; }
       break;
   }
   // clang-format on
+  base_layer = b;
   layer_changed();
 }
 
 // ---- tasks (byte-code programs) -------------------------------------------------------
-static uint8_t spawn(uint16_t pc, uint16_t next, uint8_t owner) {
+// Start the program whose offset is at b + first, then (if `second`) the one at
+// b + second. Offsets into a binding are never 0 (that's its kind byte), so 0 = none.
+static uint8_t spawn(XDATA uint8_t *b, uint8_t first, uint8_t second, uint8_t owner) {
   XDATA task_t *t = T;
+  uint16_t pc = rd16p(b + first), next = second ? rd16p(b + second) : 0;
   uint8_t i;
   if(!pc) {
     pc = next;
@@ -227,106 +234,111 @@ static uint8_t spawn(uint16_t pc, uint16_t next, uint8_t owner) {
   return 0xFF;  // all busy: drop
 }
 
-// The usage/mods a KEY_TAP or the current TYPE character holds down.
-static void task_key(XDATA task_t *t, uint8_t down) {
-  XDATA uint8_t *p = &cfg[t->pc];
+// The usage/mods the KEY_TAP at p, or character `sub` of the TYPE at p, holds down.
+static void task_key(XDATA uint8_t *p, uint8_t sub, uint8_t down) {
   uint8_t m;
-  if(p[0] == OP_KEY_TAP)
+  if(p[0] == OP_KEY_TAP) {
     kbd_change(p[1], p[2], down);
-  else {
-    m = ascii_map[p[2 + t->sub] & 0x7F];
-    kbd_change((m & 0x80) ? 0x02 : 0, m & 0x7F, down);
+    return;
   }
+  m = ascii_map[p[2 + sub] & 0x7F];
+  kbd_change((m & 0x80) ? 0x02 : 0, m & 0x7F, down);
 }
 
 static void task_kill(uint8_t i, uint8_t owner) {
   XDATA task_t *t = &T[i];
   if(i >= NTASKS || !t->pc || t->owner != owner) return;
-  if(t->up) task_key(t, 0);
+  if(t->up) task_key(&cfg[t->pc], t->sub, 0);
   t->pc = 0;
 }
 
 // Advance past the current TYPE character; past the op after the last one.
-static void type_next(XDATA task_t *t, XDATA uint8_t *p) {
-  if(++t->sub >= p[1]) {
-    t->sub = 0;
-    t->pc += 2 + p[1];
+static uint16_t type_next(XDATA uint8_t *p, uint16_t pc) {
+  if(++cur.sub >= p[1]) {
+    cur.sub = 0;
+    pc += 2 + p[1];
   }
+  return pc;
 }
 
-// Run a task until it yields: after a WAIT, after anything that changes a HID report
-// (so every state reaches the host), or at END.
-static void task_run(XDATA task_t *t) {
-  XDATA uint8_t *p;
-  uint8_t guard = 32;
+// Copy T[i] into cur (back = 0), or cur back into T[i].
+static void task_copy(uint8_t i, uint8_t back) {
+  DATA uint8_t *c = (DATA uint8_t *)&cur;
+  XDATA uint8_t *x = (XDATA uint8_t *)&T[i];
+  uint8_t n;
+  for(n = sizeof(task_t); n; n--, c++, x++)
+    if(back)
+      *x = *c;
+    else
+      *c = *x;
+}
 
-  if(t->wait) {
-    t->wait--;
+// Bytes in each opcode, to step past it once it has run. TYPE is variable (type_next).
+static CODE const uint8_t op_len[] = { 1, 3, 3, 3, 3, 1, 2, 2, 3, 2, 2, 0, 3, 1 };
+
+// Run the task in `cur` until it yields: after a WAIT, after anything that changes a HID
+// report (so every state reaches the host), or at END.
+static void task_run(void) {
+  XDATA uint8_t *p;
+  uint16_t pc = cur.pc;
+  uint8_t guard = 32, op;
+
+  if(cur.wait) {
+    cur.wait--;
     return;
   }
 
-  while(t->pc && guard--) {
-    if(t->pc >= blob_len) {  // corrupt program: stop
-      t->pc = 0;
-      return;
+  while(pc && guard--) {
+    if(pc >= blob_len) {  // corrupt program: stop
+      pc = 0;
+      break;
     }
-    p = &cfg[t->pc];
+    p = &cfg[pc];
+    op = p[0];
 
     // finish a KEY_TAP or TYPE character started on the previous tick
-    if(t->up) {
-      task_key(t, 0);
-      t->up = 0;
-      if(p[0] == OP_KEY_TAP)
-        t->pc += 3;
-      else
-        type_next(t, p);
-      return;
+    if(cur.up) {
+      task_key(p, cur.sub, 0);
+      cur.up = 0;
+      pc = op == OP_KEY_TAP ? pc + 3 : type_next(p, pc);
+      break;
     }
 
-    // One opcode per line: the dispatch table reads best as a table.
     // clang-format off
-    switch(p[0]) {
-      case OP_END:
-        t->pc = t->next;                              // chained program, if any
-        t->next = 0;
-        continue;
-      case OP_KEY_DOWN:   kbd_change(p[1], p[2], 1); t->pc += 3; return;
-      case OP_KEY_UP:     kbd_change(p[1], p[2], 0); t->pc += 3; return;
-      case OP_KEY_TAP:    kbd_change(p[1], p[2], 1); t->up = 1;  return;
-      case OP_MEDIA_DOWN: consumer = rd16p(p + 1); dirty |= 2; t->pc += 3; return;
-      case OP_MEDIA_UP:   consumer = 0;            dirty |= 2; t->pc += 1; return;
-      case OP_MOUSE_DOWN: mouse_btn |= p[1];       dirty |= 4; t->pc += 2; return;
-      case OP_MOUSE_UP:   mouse_btn &= ~p[1];      dirty |= 4; t->pc += 2; return;
+    switch(op) {
+      case OP_END:        pc = cur.next; cur.next = 0; continue;  // chained program, if any
+      case OP_KEY_DOWN:
+      case OP_KEY_UP:     kbd_change(p[1], p[2], op == OP_KEY_DOWN); break;
+      case OP_KEY_TAP:    kbd_change(p[1], p[2], 1); cur.up = 1; goto out;
+      case OP_MEDIA_DOWN: consumer = rd16p(p + 1); dirty |= 2; break;
+      case OP_MEDIA_UP:   consumer = 0;            dirty |= 2; break;
+      case OP_MOUSE_DOWN: mouse_btn |= p[1];       dirty |= 4; break;
+      case OP_MOUSE_UP:   mouse_btn &= ~p[1];      dirty |= 4; break;
       case OP_MOUSE_MOVE:
         mouse_dx = sat_add(mouse_dx, (int8_t)p[1]);
         mouse_dy = sat_add(mouse_dy, (int8_t)p[2]);
-        t->pc += 3;
-        return;
-      case OP_MOUSE_WHEEL:
-        mouse_wheel = sat_add(mouse_wheel, (int8_t)p[1]);
-        t->pc += 2;
-        return;
-      case OP_WAIT:
-        t->wait = p[1] ? p[1] - 1 : 0;
-        t->pc += 2;
-        return;
+        break;
+      case OP_MOUSE_WHEEL: mouse_wheel = sat_add(mouse_wheel, (int8_t)p[1]); break;
+      case OP_WAIT:        cur.wait = p[1] ? p[1] - 1 : 0; break;
       case OP_TYPE:
-        if(!p[1]) { t->pc += 2; continue; }
-        if(ascii_map[p[2 + t->sub] & 0x7F]) { task_key(t, 1); t->up = 1; return; }
-        type_next(t, p);                              // unmappable char: skip
+        if(!p[1]) { pc += 2; continue; }
+        if(ascii_map[p[2 + cur.sub] & 0x7F]) { task_key(p, cur.sub, 1); cur.up = 1; goto out; }
+        pc = type_next(p, pc);                       // unmappable char: skip
         continue;
-      case OP_LAYER: layer_op(p[1], p[2]); t->pc += 3; continue;
+      case OP_LAYER:      layer_op(p[1], p[2]); pc += 3; continue;
       case OP_BOOTLOADER:
         hid_release_all();
         hal_bootloader();
-        t->pc = 0;
-        return;
-      default:
-        t->pc = 0;                                    // unknown opcode: stop
-        return;
+        pc = 0;
+        goto out;
+      default:            pc = 0; goto out;             // unknown opcode: stop
     }
     // clang-format on
+    pc += op_len[op];  // the op changed a report: yield until the next tick
+    break;
   }
+out:
+  cur.pc = pc;
 }
 
 // ---- LEDs -----------------------------------------------------------------------------
@@ -387,7 +399,8 @@ static void leds_render(uint8_t keys) {
   XDATA key_t *key = K;
   XDATA uint8_t *px = frame;
   XDATA uint8_t *idle = L + LYR_IDLE, *press = L + LYR_PRESS;
-  uint8_t k, i, level, kind = idle[FX_KIND], changed = 0, bright = cfg[HDR_BRIGHTNESS];
+  uint8_t k, i, c, fx, level, kind = idle[FX_KIND], pkind = press[FX_KIND], changed = 0,
+                              bright = cfg[HDR_BRIGHTNESS];
 
   breathe_acc += breathe_step;
   hue_acc += idle[FX_SPEED];
@@ -395,29 +408,24 @@ static void leds_render(uint8_t keys) {
   level = scale8(level, level) | 8;  // rough gamma, never fully dark
   if(kind != IDLE_BREATHE) level = 255;
 
-  for(k = 0; k < NKEYS; k++, key++, px += 3) {
-    if(kind == IDLE_RAINBOW)
-      hue_rgb((uint8_t)(hue_acc >> 4) + (k << 6), idle[FX_PARAM], px);
-    else
-      for(i = 0; i < 3; i++) {
-        if(kind == IDLE_SOLID || kind == IDLE_BREATHE)
-          px[i] = scale8(idle[FX_COLOR + i], level);
-        else if(kind == IDLE_GRADIENT)
-          px[i] = blend8(L[LYR_COLOR + i], idle[FX_COLOR + i], k * 85);
-        else
-          px[i] = 0;
-      }
-
-    // press effect on top
+  for(k = 0; k < NKEYS; k++, key++) {
     if(key->fx_delay && !--key->fx_delay) key->fx_level = key->fx_pending;
-    if(key->fx_level) {
-      for(i = 0; i < 3; i++)
-        px[i] = press[FX_KIND] == PRESS_FLASH ? press[FX_COLOR + i]
-                                              : blend8(px[i], press[FX_COLOR + i], key->fx_level);
-      // hold full level while the key is down (ripple always decays)
-      if(!(keys & 1) || press[FX_KIND] == PRESS_RIPPLE)
-        key->fx_level = key->fx_level > key->fx_step ? key->fx_level - key->fx_step : 0;
+    fx = key->fx_level;
+    if(kind == IDLE_RAINBOW) hue_rgb((uint8_t)(hue_acc >> 4) + (k << 6), idle[FX_PARAM], px);
+    for(i = 0; i < 3; i++, px++) {
+      c = *px;  // rainbow: already written
+      if(kind == IDLE_SOLID || kind == IDLE_BREATHE)
+        c = scale8(idle[FX_COLOR + i], level);
+      else if(kind == IDLE_GRADIENT)
+        c = blend8(L[LYR_COLOR + i], idle[FX_COLOR + i], k * 85);
+      else if(kind != IDLE_RAINBOW)
+        c = 0;
+      if(fx) c = pkind == PRESS_FLASH ? press[FX_COLOR + i] : blend8(c, press[FX_COLOR + i], fx);
+      *px = c;
     }
+    // the press effect holds full level while the key is down (ripple always decays)
+    if(fx && (!(keys & 1) || pkind == PRESS_RIPPLE))
+      key->fx_level = fx > key->fx_step ? fx - key->fx_step : 0;
     keys >>= 1;
   }
 
@@ -447,7 +455,7 @@ static void key_press(uint8_t k) {
   if(!off || off >= blob_len) return;
   if(cfg[off] == BIND_SIMPLE) {
     key->state = KS_SIMPLE;
-    key->task = spawn(RD16(off + 1), 0, k + 1);
+    key->task = spawn(&cfg[off], 1, 0, k + 1);
   } else if(cfg[off] == BIND_TAPHOLD)
     key->state = KS_TH_WAIT;
 }
@@ -465,12 +473,12 @@ static void key_release(uint8_t k) {
       if(key->task < NTASKS && t->pc && t->owner == k + 1 && !t->next)
         t->next = rd16p(b + 3);
       else
-        spawn(rd16p(b + 3), 0, k + 1);
+        spawn(b, 3, 0, k + 1);
       break;
-    case KS_TH_WAIT: spawn(rd16p(b + 1), rd16p(b + 3), k + 1); break;  // tap
+    case KS_TH_WAIT: spawn(b, 1, 3, k + 1); break;  // tap
     case KS_TH_HOLD:
-      task_kill(key->task, k + 1);  // e.g. cancel "hold 3 s -> bootloader"
-      spawn(rd16p(b + 7), 0, k + 1);
+      task_kill(key->task, k + 1);                  // e.g. cancel "hold 3 s -> bootloader"
+      spawn(b, 7, 0, k + 1);
       break;
   }
   key->state = KS_IDLE;
@@ -482,11 +490,11 @@ static void key_held(uint8_t k) {
   if(key->state == KS_SIMPLE) {
     if(b[5] && ++key->timer >= b[5]) {  // repeat while held
       key->timer = 0;
-      spawn(rd16p(b + 1), 0, k + 1);
+      spawn(b, 1, 0, k + 1);
     }
   } else if(key->state == KS_TH_WAIT && ++key->timer >= cfg[HDR_TAPPING_TERM]) {
     key->state = KS_TH_HOLD;
-    key->task = spawn(rd16p(b + 5), 0, k + 1);
+    key->task = spawn(b, 5, 0, k + 1);
   }
 }
 
@@ -509,7 +517,7 @@ static void combo_fire(uint8_t mask, uint16_t off) {
       K[k].state = KS_COMBO;
       press_fx_start(k);
     }
-  spawn(RD16(off + 1), cfg[off] == BIND_SIMPLE ? 0 : RD16(off + 3), COMBO_OWNER);
+  spawn(&cfg[off], 1, cfg[off] == BIND_SIMPLE ? 0 : 3, COMBO_OWNER);
 }
 
 static void keys_update(uint8_t keys) {
@@ -547,8 +555,7 @@ static void keys_update(uint8_t keys) {
         key_press(k);
     } else if(up & bit) {
       if(K[k].state == KS_COMBO) {
-        if(combo_mask && cfg[combo_bind] == BIND_SIMPLE)
-          spawn(RD16(combo_bind + 3), 0, COMBO_OWNER);
+        if(combo_mask && cfg[combo_bind] == BIND_SIMPLE) spawn(&cfg[combo_bind], 3, 0, COMBO_OWNER);
         combo_mask = 0;
         K[k].state = KS_IDLE;
       } else if(!(pend_mask & bit))
@@ -594,7 +601,12 @@ void engine_tick(uint8_t keys) {
   uint8_t i;
   if(!paused) {
     keys_update(keys);
-    for(i = 0; i < NTASKS; i++) task_run(&T[i]);
+    for(i = 0; i < NTASKS; i++) {
+      if(!T[i].pc) continue;
+      task_copy(i, 0);
+      task_run();
+      task_copy(i, 1);
+    }
     hid_flush();
   } else
     keys = 0;

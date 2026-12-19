@@ -20,8 +20,6 @@
 #include "neo.h"
 
 #define NEOPIN PIN_asm(PIN_NEO)             // convert PIN_NEO for inline assembly
-__xdata uint8_t NEO_buffer[3 * NEO_COUNT];  // pixel buffer
-__xdata uint8_t *ptr;                       // pixel buffer pointer
 
 // ===================================================================================
 // Protocol Delays
@@ -100,59 +98,33 @@ void NEO_sendByte(uint8_t data) {
 }
 
 // ===================================================================================
-// Write Buffer to Pixels
+// Send a Pixel (Push-4: there's no pixel buffer; colours stream from the caller's frame)
 // ===================================================================================
-void NEO_update(void) {
-  uint8_t i;
-  ptr = NEO_buffer;
-  EA = 0;
-  for(i=3*NEO_COUNT; i; i--) NEO_sendByte(*ptr++);
-  EA = 1;
-  NEO_latch();
-}
-
-// ===================================================================================
-// Clear all Pixels
-// ===================================================================================
-void NEO_clearAll(void) {
-  uint8_t i;
-  ptr = NEO_buffer;
-  for(i=3*NEO_COUNT; i; i--) *ptr++ = 0;
-  NEO_update();
-}
-
-// ===================================================================================
-// Write Color to a Single Pixel in Buffer
-// ===================================================================================
-void NEO_writeColor(uint8_t pixel, uint8_t r, uint8_t g, uint8_t b) {
-  ptr = NEO_buffer + (3 * pixel);
+// Interrupts must be off around a frame: see NEO_sendByte.
+static void NEO_sendPixel(uint8_t r, uint8_t g, uint8_t b) {
   #if defined (NEO_GRB)
-    *ptr++ = g; *ptr++ = r; *ptr = b;
+    NEO_sendByte(g); NEO_sendByte(r); NEO_sendByte(b);
   #elif defined (NEO_RGB)
-    *ptr++ = r; *ptr++ = g; *ptr = b;
+    NEO_sendByte(r); NEO_sendByte(g); NEO_sendByte(b);
   #else
     #error Wrong or missing NeoPixel type definition!
   #endif
 }
 
-// ===================================================================================
-// Write Hue Value (0..191) and Brightness (0..2) to a Single Pixel in Buffer
-// ===================================================================================
-void NEO_writeHue(uint8_t pixel, uint8_t hue, uint8_t bright) {
-  uint8_t phase = hue >> 6;
-  uint8_t step  = (hue & 63) << bright;
-  uint8_t nstep = (63 << bright) - step;
-  switch(phase) {
-    case 0:   NEO_writeColor(pixel, nstep,  step,     0); break;
-    case 1:   NEO_writeColor(pixel,     0, nstep,  step); break;
-    case 2:   NEO_writeColor(pixel,  step,     0, nstep); break;
-    default:  break;
-  }
+// Show NEO_COUNT pixels from rgb (r, g, b per pixel).
+void NEO_show(__xdata uint8_t *rgb) {
+  uint8_t i;
+  EA = 0;
+  for(i = NEO_COUNT; i; i--, rgb += 3) NEO_sendPixel(rgb[0], rgb[1], rgb[2]);
+  EA = 1;
+  NEO_latch();
 }
 
-// ===================================================================================
-// Clear Single Pixel in Buffer
-// ===================================================================================
-void NEO_clearPixel(uint8_t pixel) {
-  NEO_writeColor(pixel, 0, 0, 0);
+// Show one colour on every pixel.
+void NEO_fill(uint8_t r, uint8_t g, uint8_t b) {
+  uint8_t i;
+  EA = 0;
+  for(i = NEO_COUNT; i; i--) NEO_sendPixel(r, g, b);
+  EA = 1;
+  NEO_latch();
 }

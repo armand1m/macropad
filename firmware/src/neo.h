@@ -24,8 +24,5 @@
 #define NEO_latch() DLY_us(281)                                       // latch colors
 
 void NEO_sendByte(uint8_t data);                                      // send a single byte to the pixels
-void NEO_clearAll(void);                                              // clear all pixels
-void NEO_update(void);                                                // write buffer to pixels
-void NEO_writeColor(uint8_t pixel, uint8_t r, uint8_t g, uint8_t b);  // write color to pixel in buffer
-void NEO_writeHue(uint8_t pixel, uint8_t hue, uint8_t bright);        // hue (0..191), brightness (0..2)
-void NEO_clearPixel(uint8_t pixel);                                   // clear one pixel in buffer
+void NEO_show(__xdata uint8_t *rgb);                                  // show NEO_COUNT pixels from r, g, b triples
+void NEO_fill(uint8_t r, uint8_t g, uint8_t b);                       // show one colour on every pixel

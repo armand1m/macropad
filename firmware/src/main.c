@@ -77,19 +77,11 @@ void hal_send_mouse(uint8_t buttons, int8_t dx, int8_t dy, int8_t wheel) {
 }
 
 void hal_leds(__xdata uint8_t *rgb) {
-  uint8_t i;
-  for(i = 0; i < NEO_COUNT; i++) NEO_writeColor(i, rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]);
-  NEO_update();
-}
-
-static void leds_fill(uint8_t r, uint8_t g, uint8_t b) {
-  uint8_t i;
-  for(i = 0; i < NEO_COUNT; i++) NEO_writeColor(i, r, g, b);
-  NEO_update();
+  NEO_show(rgb);
 }
 
 void hal_bootloader(void) {
-  leds_fill(60, 15, 0);  // orange
+  NEO_fill(60, 15, 0);  // orange
   // Detach from the bus long enough for the host to see an unplug; otherwise the
   // bootloader re-attaches within a millisecond and macOS never re-enumerates.
   USB_CTRL = 0;
