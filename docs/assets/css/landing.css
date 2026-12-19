@@ -836,6 +836,16 @@
   line-height: 1.5;
   min-height: 3em;
 }
+/* Holds every message a slider can show, so the slider below never moves. */
+.stack {
+  display: grid;
+}
+.stack > * {
+  grid-area: 1 / 1;
+}
+.stack > [aria-hidden="true"] {
+  visibility: hidden;
+}
 .stage-note b {
   color: var(--ink);
 }
@@ -920,7 +930,7 @@ button.mini-key {
 .range {
   width: 100%;
   height: 28px;
-  margin: 0 0 12px;
+  margin: 14px 0 0;
   accent-color: var(--gold);
   cursor: pointer;
 }
