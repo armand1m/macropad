@@ -305,7 +305,13 @@ jobs:
           python3 -m http.server 8765 --directory release >server.log 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
-          sleep 1
+          # Wait until the server answers: a fixed sleep raced its startup on slower runners.
+          for _ in $(seq 60); do
+            curl -fsS -o /dev/null http://127.0.0.1:8765/releases/latest/download/SHA256SUMS && break
+            kill -0 "$server" 2>/dev/null || { cat server.log >&2; exit 1; }
+            sleep 0.5
+          done
+          curl -fsS -o /dev/null http://127.0.0.1:8765/releases/latest/download/SHA256SUMS || { cat server.log >&2; exit 1; }
           bin="$RUNNER_TEMP/push4-bin"
           rm -rf "$bin"
           PUSH4_RELEASES_URL=http://127.0.0.1:8765/releases PUSH4_INSTALL_DIR="$bin" sh "$dir/install.sh"
@@ -357,7 +363,13 @@ jobs:
           python tools/sha256sums.py $dir "$dir/SHA256SUMS"
           $server = Start-Process python -ArgumentList "-m", "http.server", "8765", "--directory", "release" -PassThru -WindowStyle Hidden
           try {
-            Start-Sleep -Seconds 2
+            # Wait until the server answers: a fixed sleep raced its startup on slower runners.
+            $ready = $false
+            foreach ($i in 1..60) {
+              try { Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:8765/releases/latest/download/SHA256SUMS" | Out-Null; $ready = $true; break }
+              catch { if ($server.HasExited) { break }; Start-Sleep -Milliseconds 500 }
+            }
+            if (-not $ready) { throw "the local release server never answered" }
             $bin = Join-Path $env:RUNNER_TEMP "push4-bin"
             if (Test-Path $bin) { Remove-Item -Recurse -Force $bin }
             & "$dir/install.ps1" -ReleasesUrl "http://127.0.0.1:8765/releases" -InstallDir $bin
