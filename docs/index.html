@@ -23,6 +23,7 @@
       Push-4
     </a>
     <nav class="site-nav" aria-label="Page sections">
+      <a href="#whats-new">What's new</a>
       <a href="#idea">The idea</a>
       <a href="#language">Language</a>
       <a href="#editors">Editors</a>
@@ -136,6 +137,30 @@
     <span class="hero-foot-note">The board is live: it reads the real 275-byte default config.</span>
   </div>
 </section>
+
+<!-- whats-new:start (written by tools/release.py) -->
+<section class="section news" id="whats-new" aria-labelledby="whats-new-title">
+  <div class="container">
+    <div class="news-head">
+      <p class="eyebrow">Latest release</p>
+      <h2 id="whats-new-title">What's new in <em>v0.1.0</em></h2>
+      <p class="news-meta"><time datetime="2026-12-19">December 19, 2026</time> · <a href="https://github.com/armand1m/macropad/releases/tag/v0.1.0" rel="noopener">Release notes and downloads <span aria-hidden="true">↗</span></a> · <a href="https://github.com/armand1m/macropad/blob/main/CHANGELOG.md" rel="noopener">Full changelog</a> · Already installed? Run <code>push4 update</code>.</p>
+    </div>
+    <div class="news-groups">
+      <div class="news-group">
+        <h3>Features</h3>
+        <ul>
+          <li>the <code>.p4</code> layout language, with errors that point at the exact token and suggest fixes (<a href="https://github.com/armand1m/macropad/pull/2" rel="noopener">#2</a>)</li>
+          <li><b>cli:</b> <code>push4</code> uploads a layout live over USB, saves it to flash on request, and flashes firmware in pure Rust (<a href="https://github.com/armand1m/macropad/pull/2" rel="noopener">#2</a>)</li>
+          <li><b>sim:</b> <code>push4 sim</code> runs the real engine in the terminal, no board needed (<a href="https://github.com/armand1m/macropad/pull/2" rel="noopener">#2</a>)</li>
+          <li><b>editor:</b> <code>p4-lsp</code> language server, a VS Code extension, and Vim and Neovim support (<a href="https://github.com/armand1m/macropad/pull/2" rel="noopener">#2</a>)</li>
+          <li>installers for macOS, Linux and Windows that verify SHA-256 checksums (<a href="https://github.com/armand1m/macropad/pull/2" rel="noopener">#2</a>)</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+<!-- whats-new:end -->
 
 <!-- ============================================================ IDEA -->
 <section class="section" id="idea">

@@ -300,11 +300,17 @@ python3 tools/firmware_size.py compare base.json head.json
 
 ### Releases and website
 
-A push of a `vX.Y.Z` tag starts `.github/workflows/release.yml`. The workflow runs `make check` and builds the firmware with pinned SDCC. It builds `push4` and `p4-lsp` for five targets, then packages the VS Code extension. It also tests both installers with a local release fixture. Then it publishes one GitHub Release with fixed asset names and `SHA256SUMS`. A manual Release run is a dry run and publishes nothing.
+Releases are automatic. Each push to `main` with a `feat`, `fix`, `perf`, or breaking commit starts a release. `tools/release.py` calculates the next semantic version from the [Conventional Commits](https://www.conventionalcommits.org/) since the last tag. Then `.github/workflows/release.yml` does these steps:
 
-The tag must match `Cargo.toml`, `Cargo.lock`, `editors/vscode/package.json`, and `editors/vscode/package-lock.json` (`tools/check-version.py`). See [RELEASING.md](RELEASING.md) for the release steps.
+1. It commits the version bump, a new [CHANGELOG.md](CHANGELOG.md) section, and the "What's new" section of the website to `main`.
+2. It runs `make check`, builds the firmware with pinned SDCC, builds `push4` and `p4-lsp` for five targets, and packages the VS Code extension.
+3. It tests both installers with a local release fixture.
+4. It tags the commit and publishes one GitHub Release with the changelog section as notes, fixed asset names, and `SHA256SUMS`.
+5. It deploys the website again.
 
-`.github/workflows/pages.yml` deploys `docs/` to GitHub Pages on each push to `main` that changes `docs/`. The site uses plain HTML, CSS, and JavaScript with local fonts. No build step is necessary. To preview the site, run `python3 -m http.server -d docs 8000`.
+A manual Release run is a dry run: it shows the planned version and notes, and publishes nothing. See [RELEASING.md](RELEASING.md).
+
+`.github/workflows/pages.yml` deploys `docs/` to GitHub Pages after each release and on each push to `main` that changes `docs/`. The site uses plain HTML, CSS, and JavaScript with local fonts. No build step is necessary. To preview the site, run `python3 -m http.server -d docs 8000`.
 
 ### Bootloader protocol
 

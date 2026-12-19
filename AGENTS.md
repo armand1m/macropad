@@ -14,6 +14,8 @@ have been used (as of 2026-12-19). Every firmware update costs one, and so does 
   and the `s51` simulator (below), and flash only to ship a finished, tested change.
   Batch firmware changes into one release. Tell the user before flashing.
 - `push4 flash-firmware --verify-only` checks what the board runs **without writing**.
+- `push4 update` replaces only the CLI and language server. Never make it, or anything
+  else automatic, flash the board.
 - Config changes go to RAM (`push4 upload`): unlimited, no wear. Never make anything
   save to flash automatically or on every edit. `push4 save` stays an explicit step.
 - Reading flash costs nothing; only writes wear it.
@@ -47,6 +49,10 @@ and `pages.yml`.
 - Language words are documented in `crates/p4-lang/src/docs.rs`; completion, hover and
   the LSP read those entries. Tests require every word the parser knows to appear there,
   in `editors/vim/syntax/p4.vim` and in `editors/vscode/syntaxes/p4.tmLanguage.json`.
+- Versions, `CHANGELOG.md` and the "What's new" block of `docs/index.html` are written
+  by the Release workflow (`tools/release.py`) on every merge to `main`. Don't bump
+  versions or add changelog sections by hand; a test checks the site block matches the
+  newest changelog section.
 - The 275 bytes of the shipped default config are pinned by a golden test
   (`default_p4_compiles_to_the_shipped_bytes`). Changing the default layout or the
   encoder means deliberately updating it.
@@ -63,6 +69,7 @@ cargo run -q -p p4-lsp                      # language server on stdio (also: ca
 make -C firmware flash                      # = push4 flash-firmware: a flash write, see above
 (cd editors/vscode && npm ci && npm run typecheck && npm run build && npm run package)
 python3 -m http.server -d docs 8000         # preview the site locally
+python3 tools/release.py plan               # the version the next merge would release
 ```
 
 Every flash-writing command (`upload --save`, `save`, `flash-firmware` without
@@ -205,6 +212,12 @@ Size comes from the shape of the C:
     read is breaking: `feat(blob)!:` plus a `BREAKING CHANGE:` footer.
   - The body explains *why*. Examples: `fix(firmware): detach USB before jumping to the
     bootloader`, `perf(firmware): run tasks from internal RAM`.
+  - **Commit types are the release process.** Every merge to `main` with a `feat`, `fix`,
+    `perf` or breaking commit is published as a release, and each such commit becomes a
+    changelog line (`**scope:** summary (#PR)`) on GitHub and the website. Write the
+    summary for users. Squash merges count every squashed commit listed in the body;
+    a single-commit PR counts its title. Use `docs`, `test`, `ci`, `chore`, `refactor`
+    or `build` for changes that shouldn't ship a release. See `RELEASING.md`.
 - Keep commits focused, and run `make check` first.
 - Formatting: `make fmt`. C formatting covers only our files (`C_SOURCES` in the root
   Makefile). Dense tables and inline `__asm` sit between `// clang-format off` and `on`:
