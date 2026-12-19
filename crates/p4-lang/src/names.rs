@@ -53,6 +53,11 @@ const KEYS: &[(&str, u8)] = &[
     ("up", 0x52),
 ];
 
+/// The named keys (with their aliases), for editors and docs.
+pub fn named_keys() -> &'static [(&'static str, u8)] {
+    KEYS
+}
+
 pub fn key(name: &str) -> Option<u8> {
     let b = name.as_bytes();
     if b.len() == 1 && b[0].is_ascii_lowercase() {

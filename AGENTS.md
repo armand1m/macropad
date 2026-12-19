@@ -25,7 +25,12 @@ A `.p4` file (`crates/p4-lang`) compiles to a versioned binary config blob
 (64-byte feature reports) into RAM on the chip. There, a fixed C engine
 (`firmware/src/engine.c`) interprets it every 5 ms tick. The chip is an 8051 that Rust
 can't target, so the engine is C (SDCC) and everything else is Rust.
-`research/rust-on-8051/` explains why and what it would take.
+`research/rust-on-8051/` explains why and what it would take. `p4-lsp` (`crates/p4-lsp`)
+is a stdio language server over the same `p4-lang` compiler; editors are clients, with
+the VS Code extension in `editors/vscode/` and runtime files for Vim/Neovim in
+`editors/vim/`. The static site is `docs/` (landing page plus the interactive
+`how-it-works.html`); releases and Pages are driven by `.github/workflows/release.yml`
+and `pages.yml`.
 
 ## Generated files and sources of truth
 
@@ -36,6 +41,12 @@ can't target, so the engine is C (SDCC) and everything else is Rust.
 - The blob format is defined once, in `crates/p4-blob`. Changing it means bumping
   `p4_blob::VERSION` (`BLOB_VERSION` in C), regenerating, and updating `engine.c`.
 - A test compiles every ```` ```p4 ```` block in `README.md`, so documentation examples must compile.
+- On the website, complete configs are marked `data-p4-example`: a test compiles each
+  one and checks that local links, anchors and assets resolve. Snapshot examples
+  (snippets) are not full configs and must not be marked complete.
+- Language words are documented in `crates/p4-lang/src/docs.rs`; completion, hover and
+  the LSP read those entries. Tests require every word the parser knows to appear there,
+  in `editors/vim/syntax/p4.vim` and in `editors/vscode/syntaxes/p4.tmLanguage.json`.
 - The 275 bytes of the shipped default config are pinned by a golden test
   (`default_p4_compiles_to_the_shipped_bytes`). Changing the default layout or the
   encoder means deliberately updating it.
@@ -48,8 +59,18 @@ make fmt                                    # rustfmt, clang-format, ruff (pinne
 make -C firmware                            # build; prints flash use (limit 12,288 B)
 cargo run -q -p p4-cli -- sim FILE.p4 --script "tap 4; hold 1 400ms"   # engine timeline, no board
 cargo run -q -p p4-cli -- check|upload|info|read|save ...
+cargo run -q -p p4-lsp                      # language server on stdio (also: cargo test -p p4-lsp)
 make -C firmware flash                      # = push4 flash-firmware: a flash write, see above
+(cd editors/vscode && npm ci && npm run typecheck && npm run build && npm run package)
+python3 -m http.server -d docs 8000         # preview the site locally
 ```
+
+Every flash-writing command (`upload --save`, `save`, `flash-firmware` without
+`--verify-only`) prints a warning and asks for confirmation first. `--yes` skips the
+prompt for scripts; a non-interactive shell without `--yes` refuses before touching the
+board. Keep it that way: tests cover the warnings and prompt logic, and flash writes
+must never happen before confirmation. `RELEASING.md` documents releases and installers;
+the installers live at `install.sh` / `install.ps1` and are tested by the Release dry run.
 
 CI runs the same `make check` on every push and PR, and comments firmware size deltas on
 PRs (`tools/firmware_size.py`). Its SDCC (4.6.0) and Rust (1.92.0) are pinned; sizes are
@@ -173,7 +194,7 @@ Size comes from the shape of the C:
   clang-format can't parse SDCC assembly and mangles it. After formatting C, confirm
   `firmware/build/push4.ihx` is byte-identical to the build before.
 - The firmware builds with SDCC `--Werror` and no warnings. Keep it that way.
-- A new language word must go into `editors/vim/syntax/p4.vim` as well; a test enforces it.
+- A new language word must go into `editors/vim/syntax/p4.vim`, `editors/vscode/syntaxes/p4.tmLanguage.json` and `crates/p4-lang/src/docs.rs` as well; tests enforce all three. Completion and hover live in `crates/p4-lang/src/editor.rs` with tests for each context.
 - New behaviour gets a test, and bugs found on hardware get a regression test that fails
   without the fix.
 - Prefer checking timing and LED behaviour with `push4 sim --script` before any hardware test.

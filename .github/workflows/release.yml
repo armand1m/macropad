@@ -1,0 +1,342 @@
+# Tag-driven releases (vX.Y.Z): check everything, build the firmware, CLI,
+# language server and VS Code extension, exercise the installers, then publish
+# one GitHub Release. workflow_dispatch runs the same pipeline as a dry run and
+# publishes nothing.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  SDCC_DIR: ${{ github.workspace }}/../sdcc
+
+jobs:
+  check:
+    name: Checks and firmware
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: System packages (hidapi needs libudev)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libudev-dev pkg-config
+
+      - name: Rust (version from rust-toolchain.toml)
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Check the tag matches every version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: python3 tools/check-version.py "$GITHUB_REF_NAME"
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.SDCC_DIR }}
+          key: sdcc-${{ runner.os }}-${{ hashFiles('tools/install-sdcc.sh') }}
+
+      - name: SDCC
+        run: |
+          tools/install-sdcc.sh "$SDCC_DIR"
+          echo "$SDCC_DIR/bin" >> "$GITHUB_PATH"
+
+      - name: make check
+        run: make check
+
+      - name: Firmware size
+        run: |
+          python3 tools/firmware_size.py measure firmware/build > firmware/build/size.json
+          python3 tools/firmware_size.py summary firmware/build/size.json | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: firmware/build/push4.bin
+
+  editor:
+    name: VS Code extension
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+
+      - name: Install and check
+        working-directory: editors/vscode
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm run build
+          npm run package
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vscode-vsix
+          path: editors/vscode/dist/p4-vscode.vsix
+
+  build:
+    name: Binaries (${{ matrix.target }})
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            runner: macos-15
+          - target: x86_64-apple-darwin
+            runner: macos-15-intel
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-22.04
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-22.04-arm
+          - target: x86_64-pc-windows-msvc
+            runner: windows-2025
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: System packages (hidapi needs libudev)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libudev-dev pkg-config
+
+      - name: Rust (version from rust-toolchain.toml)
+        run: |
+          rustup toolchain install
+          rustup target add ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.target }}
+
+      - uses: actions/setup-python@v5
+        if: runner.os == 'Windows'
+        with:
+          python-version: "3.x"
+
+      - name: Build
+        run: cargo build --release --locked -p p4-cli -p p4-lsp --target ${{ matrix.target }}
+
+      - name: Package
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          mkdir -p "out/push4-$TARGET" artifacts
+          ext=""
+          if [ "$RUNNER_OS" = "Windows" ]; then ext=".exe"; fi
+          cp "target/$TARGET/release/push4$ext" "target/$TARGET/release/p4-lsp$ext" "out/push4-$TARGET/"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            (cd "out/push4-$TARGET" && python -m zipfile -c "../../artifacts/push4-$TARGET.zip" push4.exe p4-lsp.exe)
+          else
+            tar -czf "artifacts/push4-$TARGET.tar.gz" -C "out/push4-$TARGET" push4 p4-lsp
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binaries-${{ matrix.target }}
+          path: artifacts/*
+
+  installer-smoke:
+    name: Installer smoke test (${{ matrix.runner }})
+    needs: [check, editor, build]
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-22.04, ubuntu-22.04-arm, macos-15, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Assemble all release assets
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Flatten artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: binaries-*
+          path: artifacts
+          merge-multiple: true
+
+      - name: Test install.sh
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir=release/releases/latest/download
+          mkdir -p "$dir"
+          cp artifacts/push4-*.tar.gz artifacts/push4-*.zip "$dir/"
+          cp install.sh install.ps1 "$dir/"
+          python3 tools/sha256sums.py "$dir" "$dir/SHA256SUMS"
+          python3 -m http.server 8765 --directory release >server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          sleep 1
+          bin="$RUNNER_TEMP/push4-bin"
+          rm -rf "$bin"
+          PUSH4_RELEASES_URL=http://127.0.0.1:8765/releases PUSH4_INSTALL_DIR="$bin" sh "$dir/install.sh"
+          "$bin/push4" --version
+          "$bin/p4-lsp" --version
+          test "$("$bin/push4" --version | awk '{print $1}')" = "push4"
+
+          python3 - "$dir/SHA256SUMS" <<'PY'
+          import platform
+          import sys
+          from pathlib import Path
+
+          system, machine = platform.system(), platform.machine()
+          if system == "Darwin":
+              target = "aarch64-apple-darwin" if machine == "arm64" else "x86_64-apple-darwin"
+          else:
+              target = "x86_64-unknown-linux-gnu" if machine in ("x86_64", "amd64") else "aarch64-unknown-linux-gnu"
+          asset = f"push4-{target}.tar.gz"
+          path = Path(sys.argv[1])
+          lines = path.read_text().splitlines()
+          for i, line in enumerate(lines):
+              digest, name = line.split()
+              if name == asset:
+                  lines[i] = ("1" if digest[0] != "1" else "2") + digest[1:] + "  " + name
+                  break
+          else:
+              raise SystemExit(f"no checksum line for {asset}")
+          path.write_text("\n".join(lines) + "\n")
+          PY
+          bad="$RUNNER_TEMP/push4-should-not-exist"
+          rm -rf "$bad"
+          if PUSH4_RELEASES_URL=http://127.0.0.1:8765/releases PUSH4_INSTALL_DIR="$bad" sh "$dir/install.sh" >checksum-fail.log 2>&1; then
+            echo "install.sh accepted a bad checksum" >&2
+            exit 1
+          fi
+          grep -q "checksum mismatch" checksum-fail.log
+          test ! -e "$bad/push4"
+          echo "install.sh verified and rejected a corrupted checksum"
+
+      - name: Test install.ps1
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dir = "release/releases/latest/download"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          Copy-Item artifacts/* $dir
+          Copy-Item install.ps1, install.sh $dir
+          python tools/sha256sums.py $dir "$dir/SHA256SUMS"
+          $server = Start-Process python -ArgumentList "-m", "http.server", "8765", "--directory", "release" -PassThru -WindowStyle Hidden
+          try {
+            Start-Sleep -Seconds 2
+            $bin = Join-Path $env:RUNNER_TEMP "push4-bin"
+            if (Test-Path $bin) { Remove-Item -Recurse -Force $bin }
+            & "$dir/install.ps1" -ReleasesUrl "http://127.0.0.1:8765/releases" -InstallDir $bin
+            $v = & (Join-Path $bin "push4.exe") --version
+            if ("$v" -notmatch '^push4 ') { throw "unexpected push4 --version output: $v" }
+            & (Join-Path $bin "p4-lsp.exe") --version
+
+            $sums = Join-Path $dir "SHA256SUMS"
+            $asset = "push4-x86_64-pc-windows-msvc.zip"
+            $lines = @(Get-Content $sums)
+            $hit = $false
+            for ($i = 0; $i -lt $lines.Count; $i++) {
+              $parts = $lines[$i] -split '\s+', 2
+              if ($parts.Count -eq 2 -and $parts[1] -eq $asset) {
+                $changed = if ($parts[0][0] -eq '1') { '2' } else { '1' }
+                $lines[$i] = $changed + $parts[0].Substring(1) + '  ' + $parts[1]
+                $hit = $true
+                break
+              }
+            }
+            if (-not $hit) { throw "SHA256SUMS has no line for $asset" }
+            Set-Content -Path $sums -Value $lines
+            $bad = Join-Path $env:RUNNER_TEMP "push4-should-not-exist"
+            if (Test-Path $bad) { Remove-Item -Recurse -Force $bad }
+            $failed = $false
+            try {
+              & "$dir/install.ps1" -ReleasesUrl "http://127.0.0.1:8765/releases" -InstallDir $bad | Out-Null
+            } catch {
+              $failed = $true
+              if ("$($_.Exception.Message)" -notmatch 'Checksum mismatch') { throw }
+            }
+            if (-not $failed) { throw "install.ps1 accepted a bad checksum" }
+            if (Test-Path (Join-Path $bad "push4.exe")) { throw "install.ps1 installed a binary after a checksum failure" }
+            Write-Host "install.ps1 verified and rejected a corrupted checksum"
+          } finally {
+            if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force }
+          }
+
+  publish:
+    name: Publish GitHub Release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [check, editor, build, installer-smoke]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Check the tag matches every version
+        run: python3 tools/check-version.py "$GITHUB_REF_NAME"
+
+      - name: Download firmware
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware
+          path: dist
+
+      - name: Download VS Code extension
+        uses: actions/download-artifact@v4
+        with:
+          name: vscode-vsix
+          path: dist
+
+      - name: Download binaries
+        uses: actions/download-artifact@v4
+        with:
+          pattern: binaries-*
+          path: dist
+          merge-multiple: true
+
+      - name: Assemble release assets
+        run: |
+          set -euo pipefail
+          mv dist/push4.bin dist/push4-firmware.bin
+          cp install.sh install.ps1 dist/
+          python3 tools/sha256sums.py dist dist/SHA256SUMS
+          ls -lh dist
+
+      - name: Create or update the release and upload assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            prerelease=""
+            case "$tag" in *-*) prerelease="--prerelease" ;; esac
+            gh release create "$tag" --verify-tag --title "Push-4 ${tag#v}" --generate-notes $prerelease
+          fi
+          gh release upload "$tag" dist/* --clobber
