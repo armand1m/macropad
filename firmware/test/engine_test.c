@@ -30,6 +30,11 @@ void hal_send_mouse(uint8_t b, int8_t x, int8_t y, int8_t w) {
   snprintf(s, sizeof s, "MS %d %d %d %d ", b, x, y, w);
   strcat(log_buf, s);
 }
+void hal_midi(uint8_t status, uint8_t d1, uint8_t d2) {
+  char s[32];
+  snprintf(s, sizeof s, "MIDI %02x %02x %02x ", status, d1, d2);
+  strcat(log_buf, s);
+}
 void hal_leds(uint8_t *rgb) {
   memcpy(last_rgb, rgb, 12);
 }

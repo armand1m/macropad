@@ -108,6 +108,9 @@ impl Log {
                     self.line(e.ms, format!("mouse {}", parts.join(", ")));
                 }
             }
+            Report::Midi { status, data1, data2 } => {
+                self.line(e.ms, format!("midi {}", p4_lang::midi_text(*status, *data1, *data2)))
+            }
             Report::Bootloader => self.line(e.ms, "reboots into the bootloader".into()),
         }
     }

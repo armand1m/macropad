@@ -85,14 +85,21 @@ which inspects the compiled 8051 build and runs it in SDCC's `s51` simulator.
 
 | | used | limit |
 |---|---|---|
-| program flash | 10,778 B | 12,288 B (code must end below the config slots at 0x3000) |
-| external RAM (xdata) | 750 B | 768 B (0x0100-0x03FF; USB buffers are below 0x0100) |
-| internal RAM | full | stack has 141 B; `check_firmware.py` requires at least 128 |
+| program flash | 10,133 B (9,891 B before MIDI) | 12,288 B (code must end below the config slots at 0x3000) |
+| external RAM (xdata) | 745 B | 768 B (0x0100-0x03FF; USB buffers are below 0x0100) |
+| internal RAM | full | stack has 138 B; `check_firmware.py` requires at least 128 |
 | config blob | 275 B (default) | 508 B, 16 layers, 8 combos |
 
 The 508-byte `cfg` buffer in xRAM is deliberate: live uploads run from RAM. Don't "save
 RAM" by running the config from flash. That breaks live uploads or keeps the buffer anyway.
 Program space is the real constraint for new features.
+
+USB layout: interface 0 is the HID keyboard/consumer/mouse (EP1 IN; keyboard LED
+output reports arrive on EP0 and are ignored), interface 1 the vendor config HID (EP3
+IN, feature reports on EP0), interfaces 2-3 a send-only USB-MIDI 1.0 function (bulk
+EP2 IN, 16 bytes = 4 event packets). `main.c` batches one tick's MIDI messages into one
+packet and drops a packet no host has read after 100 ms. `check_firmware.py` walks the
+configuration descriptor in the built image; change descriptors only with it passing.
 
 ## Chip facts verified on this board
 
@@ -164,6 +171,16 @@ Size comes from the shape of the C:
 - Measure, don't guess: per-function and per-line sizes come from `build/*.lst`.
 - When reworking `engine.c` for size, run the old and new engine on the host over a long
   key script and diff every report and LED frame; behaviour must not change.
+- For the USB, store and protocol code, do the same in `s51`: save the old build, then
+  call the old and new function (`pc`, a return address pushed above the stack start at
+  0x73, a breakpoint on it) with the same inputs and compare SFRs, xRAM and return
+  registers. Feed s51 its commands on stdin (with `-C` it runs them before loading the
+  image). The CH55x-only `MOVX @DPTR1` in `USB_EP0_copyDescr` doesn't exist in s51:
+  patch it to `RET` and compare `pDescr` and lengths instead of bytes.
+- What paid off in the 2026-12 pass (-870 B): table-driven USB string descriptors and
+  one ENDPOINT_HALT path (-334), checking each flash word as it's written instead of
+  re-reading the slot (-206), one copy loop for all of `proto.c` (-41), all idle LED
+  effects as one blend per channel (-243), 8-bit `sat_add` and layer offsets (-46).
 
 ## Decisions already made (don't relitigate)
 

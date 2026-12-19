@@ -30,7 +30,8 @@ all: $(BUILD_DIR)/$(TARGET).bin size
 
 # Code reached from the USB interrupt must not share SDCC's overlay segment with the
 # main loop: an interrupt landing inside an engine function would overwrite its locals.
-ISR_OBJS   = $(BUILD_DIR)/usb_handler.rel $(BUILD_DIR)/usb_hid.rel $(BUILD_DIR)/proto.rel
+# proto.c marks just its two ISR functions with `#pragma nooverlay`.
+ISR_OBJS   = $(BUILD_DIR)/usb_handler.rel $(BUILD_DIR)/usb_hid.rel
 $(ISR_OBJS): EXTRA_CFLAGS = --nooverlay
 
 $(BUILD_DIR)/%.rel: $(SRC_DIR)/%.c $(HEADERS) | $(BUILD_DIR)

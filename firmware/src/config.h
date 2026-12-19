@@ -20,7 +20,7 @@
 // so the stock firmware's 1209:CAC1 (and its config tool) is not confused with this.
 #define USB_VENDOR_ID      0x1209
 #define USB_PRODUCT_ID     0x0001
-#define USB_DEVICE_VERSION 0x0100  // v1.0 (BCD)
+#define USB_DEVICE_VERSION 0x0103  // BCD; 1.3 added the USB-MIDI interfaces
 
 #define USB_MAX_POWER_mA 150
 

@@ -23,7 +23,7 @@ extern uint8_t SetupReq;
 void HID_setup(void);
 void HID_reset(void);
 void HID_EP1_IN(void);
-void HID_EP2_OUT(void);
+void MIDI_EP2_IN(void);
 void HID_EP3_IN(void);
 uint8_t HID_class_request(void);      // returns IN length, or 0xFF to stall
 uint8_t HID_ep0_data_out(void);       // returns 1 if it consumed a SET_REPORT data stage
@@ -42,7 +42,7 @@ uint8_t HID_ep0_data_out(void);       // returns 1 if it consumed a SET_REPORT d
 #define EP0_IN_callback     USB_EP0_IN
 #define EP0_OUT_callback    USB_EP0_OUT
 #define EP1_IN_callback     HID_EP1_IN
-#define EP2_OUT_callback    HID_EP2_OUT
+#define EP2_IN_callback     MIDI_EP2_IN
 #define EP3_IN_callback     HID_EP3_IN
 
 // ===================================================================================

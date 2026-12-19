@@ -15,7 +15,7 @@
 #define MB_PENDING 1  // command waiting for proto_poll()
 
 #define FW_VERSION_MAJOR 0
-#define FW_VERSION_MINOR 2
+#define FW_VERSION_MINOR 3
 
 extern __code const uint8_t default_blob[];
 extern __code const uint16_t default_blob_len;
@@ -28,6 +28,10 @@ static __xdata uint16_t upload_len;
 static __xdata uint8_t uploading;
 
 // ---- ISR side ----------------------------------------------------------------------
+// Reached from the USB interrupt: their locals must not share the overlay segment with
+// the main loop (see firmware/Makefile ISR_OBJS). proto_poll and the rest may.
+#pragma save
+#pragma nooverlay
 void proto_set_report(__xdata uint8_t *buf, uint8_t len) {
   uint8_t i;
   if(mb_state != MB_IDLE) return;  // busy: drop, host will retry
@@ -44,11 +48,11 @@ uint8_t proto_get_report(__xdata uint8_t *buf) {
     for(i = 0; i < PROTO_REPORT_SIZE; i++) buf[i] = mbox[i];
   return PROTO_REPORT_SIZE;
 }
+#pragma restore
 
 // ---- main loop side ------------------------------------------------------------------
 static void load_default(void) {
-  uint16_t i;
-  for(i = 0; i < default_blob_len; i++) cfg[i] = default_blob[i];
+  xcopy(cfg, default_blob, default_blob_len);
   source = SRC_BUILTIN;
 }
 
@@ -101,7 +105,7 @@ void proto_poll(void) {
     case CMD_WRITE:
       if(!uploading) { st = ST_BAD_CMD; break; }
       if(n > PROTO_CHUNK || off + n > upload_len) { st = ST_RANGE; break; }
-      for(i = 0; i < n; i++) cfg[off + i] = mbox[5 + i];
+      xcopy(&cfg[off], &mbox[5], n);
       break;
 
     case CMD_COMMIT:
@@ -125,13 +129,9 @@ void proto_poll(void) {
       break;
 
     case CMD_READ_FLASH:                          // off = code address
-      if(n > PROTO_REPORT_SIZE - 3 || off + n > 0x4000) { st = ST_RANGE; break; }
-      for(i = 0; i < n; i++) d[i] = ((__code const uint8_t *)off)[i];
-      break;
-
-    case CMD_READ:
-      if(n > PROTO_REPORT_SIZE - 3 || off + n > BLOB_MAX) { st = ST_RANGE; break; }
-      for(i = 0; i < n; i++) d[i] = cfg[off + i];
+    case CMD_READ:                                // off = blob offset
+      if(n > PROTO_REPORT_SIZE - 3 || off + n > (cmd == CMD_READ ? BLOB_MAX : 0x4000)) { st = ST_RANGE; break; }
+      xcopy(d, cmd == CMD_READ ? (const uint8_t *)&cfg[off] : (const uint8_t *)(__code const uint8_t *)off, n);
       break;
 
     case CMD_BOOTLOADER:

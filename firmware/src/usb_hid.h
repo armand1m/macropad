@@ -7,4 +7,7 @@
 #include "usb_handler.h"
 
 void HID_init(void);                                      // setup USB-HID
-void HID_sendReport(__xdata uint8_t* buf, uint8_t len);   // send HID report
+uint8_t HID_ready(void);                                  // EP1 free for a report?
+void HID_send(uint8_t len);                               // send EP1_buffer
+
+extern volatile __bit MIDI_busy;                          // EP2 (USB-MIDI) armed, not read yet

@@ -85,3 +85,27 @@ fn too_large_config_is_rejected() {
     });
     assert!(matches!(cfg.encode(), Err(BlobError::TooLarge { .. })));
 }
+
+#[test]
+fn midi_ops_encode_as_four_bytes() {
+    let mut out = Vec::new();
+    encode_op(&Op::Midi { status: midi::NOTE_ON | 2, data1: 60, data2: 100 }, &mut out).unwrap();
+    assert_eq!(out, [op::MIDI, 0x92, 60, 100]);
+}
+
+#[test]
+fn opcodes_lists_what_the_programs_use() {
+    let blob = sample().encode().unwrap();
+    let used = opcodes(&blob).unwrap();
+    let expect = [op::KEY_DOWN, op::KEY_UP, op::MEDIA_DOWN, op::MEDIA_UP, op::WAIT, op::LAYER, op::BOOTLOADER];
+    assert_eq!(used, expect.into_iter().collect());
+
+    let mut c = sample();
+    c.combos[0].binding = Binding::Simple {
+        press: vec![Op::Type(b"hi".to_vec()), Op::Midi { status: midi::NOTE_ON, data1: 60, data2: 100 }],
+        release: vec![Op::Midi { status: midi::NOTE_OFF, data1: 60, data2: 0 }],
+        repeat_ticks: 0,
+    };
+    let used = opcodes(&c.encode().unwrap()).unwrap();
+    assert!(used.contains(&op::MIDI) && used.contains(&op::TYPE), "{used:?}");
+}

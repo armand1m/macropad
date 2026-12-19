@@ -1,6 +1,6 @@
 //! The Push-4 engine (firmware/src/engine.c) compiled for the host.
 //!
-//! The engine only touches hardware through the five `hal_*` hooks in firmware/src/hal.h;
+//! The engine only touches hardware through the six `hal_*` hooks in firmware/src/hal.h;
 //! here they're Rust functions that record what the host would receive and what the
 //! LEDs would show. The engine keeps its state in C globals, so one [`Sim`] exists at a
 //! time: creating a second waits for the first to be dropped.
@@ -34,6 +34,13 @@ pub enum Report {
         dx: i8,
         dy: i8,
         wheel: i8,
+    },
+    /// A MIDI channel message on the USB-MIDI interface: status (kind | channel) and its
+    /// data bytes (the second is 0 for one-byte messages such as program change).
+    Midi {
+        status: u8,
+        data1: u8,
+        data2: u8,
     },
     /// The engine asked to reboot into the USB bootloader.
     Bootloader,
@@ -75,6 +82,11 @@ extern "C" fn hal_send_consumer(usage: u16) {
 #[no_mangle]
 extern "C" fn hal_send_mouse(buttons: u8, dx: i8, dy: i8, wheel: i8) {
     hal().reports.push(Report::Mouse { buttons, dx, dy, wheel });
+}
+
+#[no_mangle]
+extern "C" fn hal_midi(status: u8, data1: u8, data2: u8) {
+    hal().reports.push(Report::Midi { status, data1, data2 });
 }
 
 #[no_mangle]
@@ -254,6 +266,36 @@ mod tests {
         assert_eq!(last.report, Report::Keyboard { mods: 0, keys: [0; 6] }, "{ev:#?}");
         let ev = tap(&mut s, 0b0010);
         assert_eq!(ev[0].report, Report::Keyboard { mods: 0, keys: [0x04, 0, 0, 0, 0, 0] });
+    }
+
+    #[test]
+    fn midi_messages_reach_the_host_one_per_tick() {
+        let mut s = sim("layer a { k1 midi note c4 velocity 90  k2 { midi note e4  midi cc 1 64 channel 3 } }");
+        let midi = |ev: &[Event]| -> Vec<(u64, [u8; 3])> {
+            ev.iter()
+                .filter_map(|e| match e.report {
+                    Report::Midi { status, data1, data2 } => Some((e.ms, [status, data1, data2])),
+                    _ => None,
+                })
+                .collect()
+        };
+        s.set_keys(1);
+        let on = midi(&s.run(100));
+        s.set_keys(0);
+        let off = midi(&s.run(20));
+        assert_eq!(on.iter().map(|m| m.1).collect::<Vec<_>>(), [[0x90, 60, 90]], "held, no repeat");
+        assert_eq!(off.iter().map(|m| m.1).collect::<Vec<_>>(), [[0x80, 60, 0]]);
+
+        let ev = midi(&tap(&mut s, 0b0010));
+        assert_eq!(ev.iter().map(|m| m.1).collect::<Vec<_>>(), [[0x90, 64, 100], [0x80, 64, 0], [0xB2, 1, 64]]);
+        assert!(ev.windows(2).all(|w| w[1].0 - w[0].0 == 5), "one message per tick: {ev:?}");
+
+        // pressed and released within one tick: the note still goes on, then off
+        s.set_keys(1);
+        let mut ev = s.run(5);
+        s.set_keys(0);
+        ev.extend(s.run(20));
+        assert_eq!(midi(&ev).iter().map(|m| m.1).collect::<Vec<_>>(), [[0x90, 60, 90], [0x80, 60, 0]]);
     }
 
     #[test]

@@ -147,8 +147,11 @@ fn main() -> Result<()> {
         Cmd::Upload { file, save, yes } => {
             let blob = load_config(&file)?;
             let mut d = Device::open()?;
+            let h = d.hello()?;
+            if let Some(w) = firmware_too_old(&blob, h.fw_version) {
+                eprintln!("warning: {w}");
+            }
             if save {
-                let h = d.hello()?;
                 print!("{}", config_save_warning(h.saves, h.slots, true));
                 confirm_flash(yes)?;
             }
@@ -242,6 +245,21 @@ fn summary(blob: &[u8]) -> String {
         blob.len(),
         MAX_BLOB
     )
+}
+
+/// Engine firmware older than 0.3 has no USB-MIDI: it stops a program at a MIDI op.
+const MIDI_FIRMWARE: (u8, u8) = (0, 3);
+
+/// Why this config won't fully work on the board's firmware, if it won't.
+fn firmware_too_old(blob: &[u8], fw: (u8, u8)) -> Option<String> {
+    let midi = p4_blob::opcodes(blob).is_ok_and(|ops| ops.contains(&op::MIDI));
+    (midi && fw < MIDI_FIRMWARE).then(|| {
+        format!(
+            "this config sends MIDI, which needs engine firmware {}.{} or later; the board runs {}.{}, \
+             so its MIDI keys will do nothing. Update it with `push4 flash-firmware`.",
+            MIDI_FIRMWARE.0, MIDI_FIRMWARE.1, fw.0, fw.1
+        )
+    })
 }
 
 /// Explain a config-flash save in plain words: what is written, what it costs and
@@ -434,6 +452,16 @@ mod tests {
         assert!(out.is_empty());
         confirm_flash_with(true, true, &mut Cursor::new("n\n"), &mut out).unwrap();
         assert!(out.is_empty(), "--yes neither prompts nor reads an answer");
+    }
+
+    #[test]
+    fn warns_when_a_midi_config_meets_older_firmware() {
+        let midi = p4_lang::compile_blob("layer a { k1 midi note c4 }").unwrap();
+        let plain = p4_lang::compile_blob("layer a { k1 a }").unwrap();
+        let w = firmware_too_old(&midi, (0, 2)).expect("0.2 has no MIDI");
+        assert!(w.contains("needs engine firmware 0.3 or later; the board runs 0.2"), "{w}");
+        assert_eq!(firmware_too_old(&midi, (0, 3)), None);
+        assert_eq!(firmware_too_old(&plain, (0, 2)), None);
     }
 
     #[test]

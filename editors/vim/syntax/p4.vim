@@ -19,6 +19,7 @@ syntax keyword p4Trigger   k1 k2 k3 k4
 " Actions, and the words that shape them
 syntax keyword p4Action    tap hold type wait media mouse macro bootloader keydown keyup repeat
 syntax keyword p4Action    click move scroll down up
+syntax keyword p4Action    midi note cc program velocity channel
 " `layer next` / `layer prev` share their words with the media keys of the same name.
 syntax keyword p4LayerOp   to toggle while nextgroup=p4LayerRef skipwhite
 

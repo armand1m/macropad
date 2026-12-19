@@ -20,7 +20,7 @@ mod parser;
 
 pub mod docs;
 pub mod editor;
-pub use names::{key_name, media_name, shortcut_name};
+pub use names::{key_name, media_name, midi_note_name, midi_text, shortcut_name};
 pub use p4_blob::Config;
 
 pub type Span = std::ops::Range<usize>;

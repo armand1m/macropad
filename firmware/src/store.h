@@ -11,3 +11,6 @@ uint16_t store_seq(void);  // sequence number of the newest saved slot (= saves)
 #define SAVE_REFUSED  1                // the chip rejected a write (ROM_STATUS in [1])
 #define SAVE_MISMATCH 2                // written, but read back differently
 extern __xdata uint8_t store_diag[6];  // stage, ROM_STATUS, addr lo, addr hi, expected, actual
+
+// n bytes from src, in any memory (a generic pointer), to dst in xRAM
+void xcopy(__xdata uint8_t *dst, const uint8_t *src, uint16_t n);

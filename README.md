@@ -112,6 +112,7 @@ Keys are `k1` to `k4`, from left to right. `#` starts a comment. You must write 
 | `layer to edit`, `layer toggle edit` | Go to a layer, or toggle a layer on and off. |
 | `layer while fn` | Use a layer only while you hold the key. |
 | `bootloader` | Restart into the USB bootloader. |
+| `midi note c4`, `midi cc 64 127`, `midi program 5` | Send a MIDI message. Refer to [MIDI](#midi). |
 | `none` | Do no action. |
 
 Media names are `play_pause`, `next`, `prev`, `stop`, `eject`, `fast_forward`, `rewind`, `mute`, `volume_up`, `volume_down`, `brightness_up`, and `brightness_down`.
@@ -125,6 +126,29 @@ Keys are letters, digits, and `f1` to `f24`. These are the named keys:
 - `enter`, `esc`, `backspace`, `tab`, `space`, `minus`, `equal`, `lbracket`, `rbracket`, `backslash`
 - `semicolon`, `quote`, `grave`, `comma`, `period`, `slash`, `capslock`, `insert`, `delete`, `home`
 - `end`, `pageup`, `pagedown`, `up`, `down`, `left`, `right`, `printscreen`, `scrolllock`, `pause`
+
+### MIDI
+
+The board is also a USB-MIDI device. Music apps show it as a MIDI input with the name Push-4. A layer of MIDI actions makes the pad a small MIDI controller. This feature needs engine firmware 0.3 or later. `push4 upload` tells you when the board has older firmware. [`examples/midi.p4`](examples/midi.p4) is a complete MIDI layout.
+
+```p4
+layer synth color #b400ff {
+  k1 midi note c4                    # note on when you press, note off when you release
+  k2 midi note e4 velocity 80        # velocity 1 to 127, the default is 100
+  k3 tap midi cc 64 127 | hold midi cc 64 0
+  k4 midi program 5 channel 2        # channel 1 to 16, the default is 1
+}
+```
+
+| Write | Message |
+|---|---|
+| `midi note NOTE` | Note on when you press the key, and note off when you release it. In a macro, or with `repeat`, the note is a tap. |
+| `midi cc NUMBER VALUE` | One control change when you press the key. |
+| `midi program NUMBER` | One program change when you press the key. |
+
+A note is a number from 0 to 127, or a name. A name is a letter from `a` to `g`, then `s` for sharp or `b` for flat, then the octave. `c4` is middle C (60). Examples are `fs3` and `bb2`. You cannot use `#` for sharp, because `#` starts a comment. Numbers for `cc` and `program` are 0 to 127. Add `channel N` to all messages and `velocity N` to notes.
+
+The board sends the messages of one 5 ms tick in one USB packet, with a maximum of 4 messages. If no app reads MIDI, the board discards the messages after 100 ms. Thus the board does not send old notes when an app starts.
 
 ### LEDs
 

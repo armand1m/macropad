@@ -21,7 +21,7 @@
 // ===================================================================================
 #define EP0_SIZE        64          // 64 so a whole config feature report fits one packet
 #define EP1_SIZE        8           // interface 0 IN: keyboard / consumer / mouse reports
-#define EP2_SIZE        8           // interface 0 OUT: keyboard LEDs
+#define EP2_SIZE        16          // interface 3 IN (bulk): USB-MIDI, 4 events a packet
 #define EP3_SIZE        8           // interface 1 IN: required by HID, never used
 
 #define EP0_ADDR        0
@@ -39,15 +39,21 @@
 // ===================================================================================
 // Device and Configuration Descriptors
 // ===================================================================================
+// Audio Control interface + header (18), MIDI Streaming interface + header (16), one
+// external IN jack (6), one embedded OUT jack (9), bulk IN endpoint + class part (14).
+#define MIDI_DESCR_LEN  63
+#define MIDI_ITF_AC     2
+#define MIDI_ITF_MS     3
+
 typedef struct _USB_CFG_DESCR_HID {
   USB_CFG_DESCR config;
   USB_ITF_DESCR interface0;
   USB_HID_DESCR hid0;
   USB_ENDP_DESCR ep1IN;
-  USB_ENDP_DESCR ep2OUT;
   USB_ITF_DESCR interface1;         // vendor config interface (see blob_format.h PROTO_*)
   USB_HID_DESCR hid1;
   USB_ENDP_DESCR ep3IN;
+  uint8_t midi[MIDI_DESCR_LEN];     // interfaces 2 and 3: USB-MIDI 1.0 (usb_descr.c)
 } USB_CFG_DESCR_HID, *PUSB_CFG_DESCR_HID;
 typedef USB_CFG_DESCR_HID __xdata *PXUSB_CFG_DESCR_HID;
 

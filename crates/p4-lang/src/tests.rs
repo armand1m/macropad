@@ -31,7 +31,8 @@ fn hex(b: &[u8]) -> String {
 
 #[test]
 fn examples_compile() {
-    for (name, src) in [("default.p4", DEFAULT_SOURCE), ("demo.p4", DEMO_SOURCE)] {
+    let midi = include_str!("../../../examples/midi.p4");
+    for (name, src) in [("default.p4", DEFAULT_SOURCE), ("demo.p4", DEMO_SOURCE), ("midi.p4", midi)] {
         compile(src).unwrap_or_else(|d| panic!("{}", render(&d, name, src, false)));
     }
 }
@@ -430,4 +431,73 @@ fn every_language_word_has_editor_docs() {
     }
     let missing: Vec<_> = words.iter().filter(|w| crate::docs::any_doc(w).is_none()).collect();
     assert!(missing.is_empty(), "crates/p4-lang/src/docs.rs has no documentation for: {missing:?}");
+}
+
+// ---- MIDI ------------------------------------------------------------------------------
+
+fn midi(status: u8, data1: u8, data2: u8) -> Op {
+    Op::Midi { status, data1, data2 }
+}
+
+#[test]
+fn midi_notes_play_while_held_and_tap_in_macros() {
+    let src = "  k1 midi note c4\n  k2 midi note 61 velocity 90 channel 2\n  k3 { midi note bb2  midi note fs9 }\n  k4 midi note g9 repeat 50ms";
+    let held = |k| match key(src, k) {
+        Binding::Simple { press, release, repeat_ticks } => (press, release, repeat_ticks),
+        b => panic!("{b:?}"),
+    };
+    assert_eq!(held(0), (vec![midi(0x90, 60, 100)], vec![midi(0x80, 60, 0)], 0));
+    assert_eq!(held(1), (vec![midi(0x91, 61, 90)], vec![midi(0x81, 61, 0)], 0));
+    assert_eq!(
+        held(2).0,
+        [midi(0x90, 46, 100), midi(0x80, 46, 0), midi(0x90, 126, 100), midi(0x80, 126, 0)],
+        "a note in a macro is tapped"
+    );
+    assert_eq!(held(3), (vec![midi(0x90, 127, 100), midi(0x80, 127, 0)], vec![], 10), "a repeated note is tapped");
+}
+
+#[test]
+fn midi_control_and_program_changes_send_once() {
+    let src =
+        "  k1 midi cc 64 127\n  k2 midi program 5 channel 16\n  k3 tap midi cc 64 127 | hold midi cc 64 0 channel 3";
+    assert_eq!(key(src, 0), Binding::Simple { press: vec![midi(0xB0, 64, 127)], release: vec![], repeat_ticks: 0 });
+    assert_eq!(key(src, 1), Binding::Simple { press: vec![midi(0xCF, 5, 0)], release: vec![], repeat_ticks: 0 });
+    let Binding::TapHold { tap_press, hold_press, .. } = key(src, 2) else { panic!() };
+    assert_eq!((tap_press, hold_press), (vec![midi(0xB0, 64, 127)], vec![midi(0xB2, 64, 0)]));
+}
+
+#[test]
+fn midi_note_names() {
+    use crate::names::{midi_note, midi_note_name};
+    for (name, n) in
+        [("c4", 60), ("cs4", 61), ("db4", 61), ("a4", 69), ("bb3", 58), ("b3", 59), ("c0", 12), ("g9", 127)]
+    {
+        assert_eq!(midi_note(name), Some(n), "{name}");
+    }
+    for bad in ["h4", "c", "c10", "gs9", "a9", "cx4", "c#4", "4"] {
+        assert_eq!(midi_note(bad), None, "{bad}");
+    }
+    for n in 12..=127 {
+        assert_eq!(midi_note(&midi_note_name(n)), Some(n));
+    }
+    assert_eq!(midi_note_name(5), "5");
+}
+
+#[test]
+fn midi_errors_point_at_the_value() {
+    let src = layer_src("  k1 midi note c4 velocity 0");
+    let d = one_err(&src);
+    assert_eq!((d.message.as_str(), &src[d.span.clone()]), ("a velocity is 1 to 127", "0"));
+    let src = layer_src("  k1 midi cc 64 128");
+    let d = one_err(&src);
+    assert_eq!((d.message.as_str(), &src[d.span.clone()]), ("a controller value is 0 to 127", "128"));
+    let src = layer_src("  k1 midi program 1 channel 17");
+    assert_eq!(&src[one_err(&src).span], "17");
+    let src = layer_src("  k1 midi program 1 velocity 3");
+    assert_eq!(one_err(&src).message, "only notes have a velocity");
+    let d = one_err(&layer_src("  k1 midi note h4"));
+    assert_eq!(d.message, "unknown note `h4`");
+    assert!(d.help.unwrap().contains("`c4` (middle C, 60)"));
+    let d = one_err(&layer_src("  k1 midi chord c4"));
+    assert_eq!(d.message, "unknown MIDI message `chord`");
 }

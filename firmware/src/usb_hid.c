@@ -1,6 +1,7 @@
 // ===================================================================================
-// USB HID: interface 0 (keyboard / consumer / mouse reports on EP1, keyboard LEDs on
-// EP2) and interface 1 (config protocol via feature reports on EP0, see proto.c).
+// USB HID: interface 0 (keyboard / consumer / mouse reports on EP1; keyboard LED
+// reports arrive on EP0 and are ignored) and interface 1 (config protocol via feature
+// reports on EP0, see proto.c). EP2 is the USB-MIDI bulk IN endpoint (interface 3).
 // Based on wagiminator's CH55x HID functions.
 // ===================================================================================
 
@@ -12,6 +13,7 @@
 #include "proto.h"
 
 volatile __bit HID_EP1_writeBusyFlag = 0;
+volatile __bit MIDI_busy = 0;                               // EP2 armed, host hasn't read it
 
 // 0 = no data stage pending, 1 = SET_REPORT for the config interface, 2 = other (ignored)
 static volatile uint8_t setReportTarget = 0;
@@ -22,15 +24,19 @@ void HID_init(void) {
   UEP3_T_LEN = 0;
 }
 
-// Send a report on EP1. Gives up after ~50 ms if the host is not polling (e.g. asleep),
-// so the main loop and LEDs keep running.
-void HID_sendReport(__xdata uint8_t* buf, uint8_t len) {
-  uint8_t i;
+// Wait until EP1 is free for the next report, which the caller then writes straight into
+// EP1_buffer and sends with HID_send(). Gives up after ~50 ms if the host is not polling
+// (e.g. asleep), so the main loop and LEDs keep running: returns 0 and the report is
+// dropped.
+uint8_t HID_ready(void) {
   uint16_t timeout = 0;
   while(HID_EP1_writeBusyFlag) {
-    if(++timeout == 0) return;                              // ~65k iterations
+    if(++timeout == 0) return 0;                            // ~65k iterations
   }
-  for(i = 0; i < len; i++) EP1_buffer[i] = buf[i];
+  return 1;
+}
+
+void HID_send(uint8_t len) {
   UEP1_T_LEN = len;
   HID_EP1_writeBusyFlag = 1;
   UEP1_CTRL = UEP1_CTRL & ~MASK_UEP_T_RES | UEP_T_RES_ACK;
@@ -43,17 +49,18 @@ void HID_setup(void) {
   UEP2_DMA   = EP2_ADDR;
   UEP3_DMA   = EP3_ADDR;
   UEP1_CTRL  = bUEP_AUTO_TOG | UEP_T_RES_NAK;
-  UEP2_CTRL  = bUEP_AUTO_TOG | UEP_R_RES_ACK;
+  UEP2_CTRL  = bUEP_AUTO_TOG | UEP_T_RES_NAK;
   UEP3_CTRL  = bUEP_AUTO_TOG | UEP_T_RES_NAK;
   UEP4_1_MOD = bUEP1_TX_EN;
-  UEP2_3_MOD = bUEP2_RX_EN | bUEP3_TX_EN;
+  UEP2_3_MOD = bUEP2_TX_EN | bUEP3_TX_EN;
 }
 
 void HID_reset(void) {
   UEP1_CTRL = bUEP_AUTO_TOG | UEP_T_RES_NAK;
-  UEP2_CTRL = bUEP_AUTO_TOG | UEP_R_RES_ACK;
+  UEP2_CTRL = bUEP_AUTO_TOG | UEP_T_RES_NAK;
   UEP3_CTRL = bUEP_AUTO_TOG | UEP_T_RES_NAK;
   HID_EP1_writeBusyFlag = 0;
+  MIDI_busy = 0;
   setReportTarget = 0;
 }
 
@@ -63,8 +70,10 @@ void HID_EP1_IN(void) {
   HID_EP1_writeBusyFlag = 0;
 }
 
-void HID_EP2_OUT(void) {
-  // keyboard LED report: not used
+void MIDI_EP2_IN(void) {
+  UEP2_T_LEN = 0;
+  UEP2_CTRL = UEP2_CTRL & ~MASK_UEP_T_RES | UEP_T_RES_NAK;
+  MIDI_busy = 0;
 }
 
 void HID_EP3_IN(void) {
