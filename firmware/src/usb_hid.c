@@ -22,15 +22,19 @@ void HID_init(void) {
   UEP3_T_LEN = 0;
 }
 
-// Send a report on EP1. Gives up after ~50 ms if the host is not polling (e.g. asleep),
-// so the main loop and LEDs keep running.
-void HID_sendReport(__xdata uint8_t* buf, uint8_t len) {
-  uint8_t i;
+// Wait until EP1 is free for the next report, which the caller then writes straight into
+// EP1_buffer and sends with HID_send(). Gives up after ~50 ms if the host is not polling
+// (e.g. asleep), so the main loop and LEDs keep running: returns 0 and the report is
+// dropped.
+uint8_t HID_ready(void) {
   uint16_t timeout = 0;
   while(HID_EP1_writeBusyFlag) {
-    if(++timeout == 0) return;                              // ~65k iterations
+    if(++timeout == 0) return 0;                            // ~65k iterations
   }
-  for(i = 0; i < len; i++) EP1_buffer[i] = buf[i];
+  return 1;
+}
+
+void HID_send(uint8_t len) {
   UEP1_T_LEN = len;
   HID_EP1_writeBusyFlag = 1;
   UEP1_CTRL = UEP1_CTRL & ~MASK_UEP_T_RES | UEP_T_RES_ACK;

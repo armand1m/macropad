@@ -49,31 +49,33 @@ void USB_ISR(void) __interrupt(INT_NO_USB) {
 }
 
 // ---- HAL for the engine ------------------------------------------------------------
-static __xdata uint8_t report[8];
-
+// Reports are written straight into the EP1 buffer once the previous one has gone.
 void hal_send_keyboard(uint8_t mods, __xdata uint8_t *keys6) {
   uint8_t i;
-  report[0] = REPORT_ID_KEYBOARD;
-  report[1] = mods;
-  report[2] = 0;
-  for(i = 0; i < 5; i++) report[3 + i] = keys6[i];  // report has 5 key slots
-  HID_sendReport(report, 8);
+  if(!HID_ready()) return;
+  EP1_buffer[0] = REPORT_ID_KEYBOARD;
+  EP1_buffer[1] = mods;
+  EP1_buffer[2] = 0;
+  for(i = 0; i < 5; i++) EP1_buffer[3 + i] = keys6[i];  // report has 5 key slots
+  HID_send(8);
 }
 
 void hal_send_consumer(uint16_t usage) {
-  report[0] = REPORT_ID_CONSUMER;
-  report[1] = (uint8_t)usage;
-  report[2] = (uint8_t)(usage >> 8);
-  HID_sendReport(report, 3);
+  if(!HID_ready()) return;
+  EP1_buffer[0] = REPORT_ID_CONSUMER;
+  EP1_buffer[1] = (uint8_t)usage;
+  EP1_buffer[2] = (uint8_t)(usage >> 8);
+  HID_send(3);
 }
 
 void hal_send_mouse(uint8_t buttons, int8_t dx, int8_t dy, int8_t wheel) {
-  report[0] = REPORT_ID_MOUSE;
-  report[1] = buttons;
-  report[2] = (uint8_t)dx;
-  report[3] = (uint8_t)dy;
-  report[4] = (uint8_t)wheel;
-  HID_sendReport(report, 5);
+  if(!HID_ready()) return;
+  EP1_buffer[0] = REPORT_ID_MOUSE;
+  EP1_buffer[1] = buttons;
+  EP1_buffer[2] = (uint8_t)dx;
+  EP1_buffer[3] = (uint8_t)dy;
+  EP1_buffer[4] = (uint8_t)wheel;
+  HID_send(5);
 }
 
 void hal_leds(__xdata uint8_t *rgb) {
