@@ -34,6 +34,17 @@ powershell -ExecutionPolicy Bypass -c "irm https://github.com/armand1m/macropad/
 
 The default folder is `~/.local/bin` on macOS and Linux. On Windows, it is `%LOCALAPPDATA%\Programs\push4\bin`. The installer does not use `sudo` or administrator rights. If the folder is not in `PATH`, the installer shows the command to add it.
 
+### Updates
+
+Once a day, `push4` checks for a newer release and shows a one-line notice after the command output. The check runs in the background and never delays a command. It does not run in scripts or CI (if the output is not a terminal, or if `CI` is set). To turn it off, set `PUSH4_NO_UPDATE_CHECK=1`.
+
+```sh
+push4 update --check    # Is a newer release available?
+push4 update            # Install the newer push4 and p4-lsp in the folder of the current push4
+```
+
+`push4 update` downloads the archive for your computer. Before it replaces a file, it compares the SHA-256 hash with the release's `SHA256SUMS`. A mismatch stops the update, and no file changes. `push4 update` does not change the firmware on the board. If the release notes mention firmware, update it separately with `push4 flash-firmware`. That command writes to flash and asks for confirmation. All changes are in [CHANGELOG.md](CHANGELOG.md).
+
 To install a different version on macOS or Linux, add `--version v0.1.0` or `--install-dir DIR` to `install.sh`. On Windows, download `install.ps1` from [Releases](https://github.com/armand1m/macropad/releases/latest) and run it with `-Version v0.1.0` or `-InstallDir DIR`.
 
 Releases include binaries for macOS (Apple Silicon and Intel), Linux (x86_64 and arm64), and Windows x64. Linux binaries need glibc 2.35 or newer and `libudev`. Prebuilt binaries, `push4-firmware.bin`, and the VS Code extension (`p4-vscode.vsix`) are on [Releases](https://github.com/armand1m/macropad/releases/latest).
