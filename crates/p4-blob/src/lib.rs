@@ -182,6 +182,17 @@ pub mod op {
     pub const LAYER: u8 = 0x0C;
     /// jump to the USB bootloader
     pub const BOOTLOADER: u8 = 0x0D;
+    /// status, data1, data2: send a MIDI channel message on the USB-MIDI interface
+    /// (firmware 0.3 and later; older firmware stops the program here)
+    pub const MIDI: u8 = 0x0E;
+}
+
+/// MIDI channel message status bytes (high nibble; the low nibble is the channel 0-15).
+pub mod midi {
+    pub const NOTE_OFF: u8 = 0x80;
+    pub const NOTE_ON: u8 = 0x90;
+    pub const CONTROL_CHANGE: u8 = 0xB0;
+    pub const PROGRAM_CHANGE: u8 = 0xC0;
 }
 
 /// `LAYER` sub-operations.
@@ -247,9 +258,18 @@ pub struct Effect {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Op {
-    KeyDown { mods: u8, usage: u8 },
-    KeyUp { mods: u8, usage: u8 },
-    KeyTap { mods: u8, usage: u8 },
+    KeyDown {
+        mods: u8,
+        usage: u8,
+    },
+    KeyUp {
+        mods: u8,
+        usage: u8,
+    },
+    KeyTap {
+        mods: u8,
+        usage: u8,
+    },
     MediaDown(u16),
     MediaUp,
     MouseDown(u8),
@@ -258,8 +278,18 @@ pub enum Op {
     MouseWheel(i8),
     Wait(u8),
     Type(Vec<u8>),
-    Layer { op: u8, layer: u8 },
+    Layer {
+        op: u8,
+        layer: u8,
+    },
     Bootloader,
+    /// A MIDI channel message: status (kind | channel), then its one or two data bytes
+    /// (an unused second byte is 0).
+    Midi {
+        status: u8,
+        data1: u8,
+        data2: u8,
+    },
 }
 
 pub type Program = Vec<Op>;
@@ -420,6 +450,7 @@ fn encode_op(op: &Op, out: &mut Vec<u8>) -> Result<(), BlobError> {
         }
         Op::Layer { op: sub, layer } => out.extend([op::LAYER, *sub, *layer]),
         Op::Bootloader => out.push(op::BOOTLOADER),
+        Op::Midi { status, data1, data2 } => out.extend([op::MIDI, *status, *data1, *data2]),
     }
     Ok(())
 }
@@ -508,6 +539,57 @@ pub fn verify(blob: &[u8]) -> Result<(), BlobError> {
         return Err(BlobError::Crc { stored, computed });
     }
     Ok(())
+}
+
+/// Bytes in each opcode, as the engine steps past it (`TYPE` is 2 + its length).
+fn op_len(code: &[u8]) -> Option<usize> {
+    Some(match code.first()? {
+        &op::END | &op::MEDIA_UP | &op::BOOTLOADER => 1,
+        &op::MOUSE_DOWN | &op::MOUSE_UP | &op::MOUSE_WHEEL | &op::WAIT => 2,
+        &op::KEY_DOWN | &op::KEY_UP | &op::KEY_TAP | &op::MEDIA_DOWN | &op::MOUSE_MOVE | &op::LAYER => 3,
+        &op::MIDI => 4,
+        &op::TYPE => 2 + *code.get(1)? as usize,
+        _ => return None,
+    })
+}
+
+/// Every opcode the programs of a (verified) blob use. Lets a tool tell whether a
+/// config needs a newer firmware, e.g. for [`op::MIDI`].
+pub fn opcodes(blob: &[u8]) -> Result<std::collections::BTreeSet<u8>, BlobError> {
+    let byte = |i: usize| blob.get(i).copied().ok_or(BlobError::Malformed(i));
+    let u16at = |i: usize| -> Result<usize, BlobError> { Ok(u16::from_le_bytes([byte(i)?, byte(i + 1)?]) as usize) };
+    let layers = byte(hdr::N_LAYERS)? as usize;
+    let combos = HEADER_SIZE + layers * LAYER_SIZE;
+    let mut bindings = Vec::new();
+    for l in 0..layers {
+        for k in 0..NUM_KEYS {
+            bindings.push(u16at(HEADER_SIZE + l * LAYER_SIZE + lyr::BINDINGS + 2 * k)?);
+        }
+    }
+    for c in 0..byte(hdr::N_COMBOS)? as usize {
+        bindings.push(u16at(combos + c * COMBO_SIZE + 1)?);
+    }
+    let mut out = std::collections::BTreeSet::new();
+    for b in bindings.into_iter().filter(|&b| b != 0) {
+        let programs = match byte(b)? {
+            bind::SIMPLE => 2,
+            bind::TAPHOLD => 4,
+            _ => return Err(BlobError::Malformed(b)),
+        };
+        for p in 0..programs {
+            let mut pc = u16at(b + 1 + 2 * p)?;
+            while pc != 0 {
+                let code = blob.get(pc..).ok_or(BlobError::Malformed(pc))?;
+                let n = op_len(code).ok_or(BlobError::Malformed(pc))?;
+                if code[0] == op::END {
+                    break;
+                }
+                out.insert(code[0]);
+                pc += n;
+            }
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]

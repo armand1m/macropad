@@ -116,6 +116,7 @@ pub fn c_header() -> String {
         ("OP_TYPE", op::TYPE),
         ("OP_LAYER", op::LAYER),
         ("OP_BOOTLOADER", op::BOOTLOADER),
+        ("OP_MIDI", op::MIDI),
     ] {
         def(&mut o, n, format!("0x{v:02X}"));
     }

@@ -90,6 +90,7 @@
 #define OP_TYPE                      0x0B
 #define OP_LAYER                     0x0C
 #define OP_BOOTLOADER                0x0D
+#define OP_MIDI                      0x0E
 
 // ---- layer sub-ops ----
 #define LAYER_NEXT                   0
