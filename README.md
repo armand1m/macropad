@@ -1,20 +1,28 @@
-# Push-4
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/push4-logo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/brand/push4-logo-light.svg">
+    <img src="docs/assets/brand/push4-logo-light.svg" alt="Push-4 logo: a four-key macropad with four colored LEDs and the tagline 'Four keys. One small language.'" width="660">
+  </picture>
+</p>
 
-Firmware and tooling for the Concept & Code **Push-4**, a 4-key macropad with 4 RGB LEDs
-and a CH552G (8051) microcontroller.
+<p align="center">
+  <a href="https://armand1m.github.io/macropad/"><strong>Website</strong></a> ·
+  <a href="https://armand1m.github.io/macropad/#language"><strong>Language guide</strong></a> ·
+  <a href="https://armand1m.github.io/macropad/#editors"><strong>Editor setup</strong></a> ·
+  <a href="https://armand1m.github.io/macropad/how-it-works.html"><strong>How it works</strong></a> ·
+  <a href="https://github.com/armand1m/macropad/releases/latest"><strong>Releases</strong></a>
+</p>
 
-**Website:** [armand1m.github.io/macropad](https://armand1m.github.io/macropad/) — an
-interactive tour of the language, editor setup, the CLI, installation and flashing.
+Push-4 is firmware and tools for the Concept & Code Push-4 macropad. The board has 4 keys, 4 RGB LEDs, and a CH552G 8051 microcontroller.
 
-You describe the macropad in one `.p4` file: layers, colours, LED effects and what each
-key does. `push4` compiles it and uploads it over USB in a second, with no reflashing.
+Write one `.p4` file to set the layers, colors, LED effects, and key actions. `push4` compiles the file and sends it to the board over USB. The new layout is live in less than one second. You do not flash the chip to change a layout.
+
+The [website](https://armand1m.github.io/macropad/) has an interactive guide to the language, editor setup, and the flash cycle. Use it to try the engine in your browser before you install the tools.
 
 ## Install
 
-One installer downloads the release for your laptop, checks its SHA-256 against the
-release's `SHA256SUMS`, and installs both `push4` and the `p4-lsp` language server. It
-needs no sudo; the default destination is `~/.local/bin` (or
-`%LOCALAPPDATA%\Programs\push4\bin` on Windows).
+Use one installer for macOS, Linux, or Windows. The installer downloads the archive for your computer. It compares the SHA-256 hash with `SHA256SUMS`. Then it installs `push4` and the `p4-lsp` language server.
 
 ```sh
 # macOS or Linux
@@ -24,13 +32,13 @@ curl -fsSL https://github.com/armand1m/macropad/releases/latest/download/install
 powershell -ExecutionPolicy Bypass -c "irm https://github.com/armand1m/macropad/releases/latest/download/install.ps1 | iex"
 ```
 
-Pass `--version v0.1.0` or `--install-dir DIR` to pin a release or choose a folder. The
-archive covers macOS (Apple Silicon, Intel), Linux x86_64/arm64 (glibc) and Windows x64;
-the script prints a PATH hint if needed. Prebuilt binaries, `push4-firmware.bin` and the
-VS Code extension (`p4-vscode.vsix`) are attached to
-[Releases](https://github.com/armand1m/macropad/releases/latest).
+The default folder is `~/.local/bin` on macOS and Linux. On Windows, it is `%LOCALAPPDATA%\Programs\push4\bin`. The installer does not use `sudo` or administrator rights. If the folder is not in `PATH`, the installer shows the command to add it.
 
-From a source checkout (needs Rust; on Linux also `libudev-dev` and `pkg-config`):
+To install a different version on macOS or Linux, add `--version v0.1.0` or `--install-dir DIR` to `install.sh`. On Windows, download `install.ps1` from [Releases](https://github.com/armand1m/macropad/releases/latest) and run it with `-Version v0.1.0` or `-InstallDir DIR`.
+
+Releases include binaries for macOS (Apple Silicon and Intel), Linux (x86_64 and arm64), and Windows x64. Linux binaries need glibc 2.35 or newer and `libudev`. Prebuilt binaries, `push4-firmware.bin`, and the VS Code extension (`p4-vscode.vsix`) are on [Releases](https://github.com/armand1m/macropad/releases/latest).
+
+To build from source, install Rust and clone the repository. On Linux, also install `libudev-dev` and `pkg-config`.
 
 ```sh
 git clone https://github.com/armand1m/macropad.git
@@ -39,19 +47,26 @@ cargo install --locked --path crates/p4-cli
 cargo install --locked --path crates/p4-lsp
 ```
 
-Then the everyday loop:
+## The layout cycle
+
+Write `layout.p4`, then use this cycle:
 
 ```sh
-push4 check  layout.p4          # find mistakes, with the exact line and a suggestion
-push4 sim    layout.p4          # try it in the terminal on the real engine, no macropad needed
-push4 upload layout.p4          # try it live (RAM only: unplugging undoes it)
-push4 upload layout.p4 --save   # RAM, then keep it in config flash (asks before writing)
+push4 check  layout.p4     # Find errors before you use the board.
+push4 sim    layout.p4     # Test the layout on the real engine. No board is necessary.
+push4 upload layout.p4     # Make the layout live. This writes RAM only.
+push4 save                 # Keep the live layout. This writes config flash.
 ```
 
-`make -C firmware` builds the on-chip image (SDCC 4.6.0); `make check` runs everything
-that needs no board.
+- `push4 check` shows the exact line and a suggestion for each error.
+- `push4 sim` runs the firmware `engine.c` on your computer. The terminal shows LED colors and HID reports.
+- `push4 upload` sends the compiled config to RAM. You can upload again as often as you want. Unplug the board to remove the layout. Flash gets no writes.
+- `push4 save` writes the live layout to one of 4 config-flash slots. The board keeps the layout after a power cycle. `push4` asks for confirmation before it writes.
+- `push4 upload layout.p4 --save` runs the upload and the save together. It asks for confirmation one time.
 
-## The `.p4` language
+**Layout changes do not flash firmware.** `push4 flash-firmware` is only for engine updates. See [Flash and firmware updates](#flash-and-firmware-updates).
+
+## The .p4 language
 
 ```p4
 device {
@@ -79,239 +94,187 @@ layer edit color amber idle solid(dim(layer)) press fade(300ms) {
 combo k1+k3 -> media mute
 ```
 
-Keys are `k1` to `k4`, left to right. `#` starts a comment. Everything except at least one
-`layer` is optional. [`examples/default.p4`](examples/default.p4) is the built-in layout
-and [`examples/demo.p4`](examples/demo.p4) tours every feature.
+Keys are `k1` to `k4`, from left to right. `#` starts a comment. You must write at least one `layer`. All other blocks are optional. [`examples/default.p4`](examples/default.p4) is the built-in layout. [`examples/demo.p4`](examples/demo.p4) shows all features.
 
 ### Actions
 
-| Write | Does |
+| Write | Action |
 |---|---|
-| `cmd+shift+4`, `ctrl+alt+delete`, `f13`, `enter` | a shortcut, held while the key is held |
-| `media play_pause` | a media key: `play_pause` `next` `prev` `stop` `mute` `volume_up` `volume_down` `brightness_up` `brightness_down` `fast_forward` `rewind` `eject`, or a usage like `media 0x00cd` |
-| `mouse click left` | a mouse button (`left` `right` `middle`), held while the key is held |
-| `mouse move 0,-6`, `mouse scroll -2` | move or scroll once; add `repeat 10ms` to keep going while held |
-| `type "hello\n"` | type text (ASCII, US layout, up to 255 characters) |
-| `{ ... }` or `macro { ... }` | a macro: the actions in order. Shortcuts and clicks become taps |
-| `wait 300ms` | pause inside a macro (any multiple of 5 ms) |
-| `keydown shift`, `keyup shift` | press or release without the other half, in macros |
-| `layer next`, `layer prev` | cycle layers |
-| `layer to edit`, `layer toggle edit` | jump to a layer; toggle it on and off |
-| `layer while fn` | that layer only while the key is held |
-| `bootloader` | reboot into the USB bootloader |
-| `none` | nothing |
+| `cmd+shift+4`, `ctrl+alt+delete`, `f13`, `enter` | A keyboard shortcut. The board holds the keys while you hold the key. |
+| `media play_pause` | A media key. Use one of the names below, or a usage such as `media 0x00cd`. |
+| `mouse click left` | A mouse button: `left`, `right`, or `middle`. The board holds it while you hold the key. |
+| `mouse move 0,-6`, `mouse scroll -2` | Move or scroll one time. Add `repeat 10ms` to continue while you hold the key. |
+| `type "hello\n"` | Type text. Use ASCII and a US keyboard layout. The maximum is 255 characters. |
+| `{ ... }` or `macro { ... }` | A macro. The actions run in sequence. Shortcuts and clicks become taps. |
+| `wait 300ms` | Pause in a macro. Use a multiple of 5 ms. |
+| `keydown shift`, `keyup shift` | Press or release a key without the other action. Use these in macros. |
+| `layer next`, `layer prev` | Select the next or previous layer. |
+| `layer to edit`, `layer toggle edit` | Go to a layer, or toggle a layer on and off. |
+| `layer while fn` | Use a layer only while you hold the key. |
+| `bootloader` | Restart into the USB bootloader. |
+| `none` | Do no action. |
 
-`tap ACTION | hold ACTION` gives a key two actions. A press shorter than `tapping_term`
-is a tap. Longer, the hold action starts, and releasing the key cancels it if it's still
-running (that's how "hold 3 s for the bootloader" stays safe).
+Media names are `play_pause`, `next`, `prev`, `stop`, `eject`, `fast_forward`, `rewind`, `mute`, `volume_up`, `volume_down`, `brightness_up`, and `brightness_down`.
 
-Modifiers are `cmd` `ctrl` `alt` (or `opt`) `shift`, plus `rcmd` `rctrl` `ralt` `rshift`.
-Keys are letters, digits, `f1`-`f24`, `enter` `esc` `backspace` `tab` `space` `minus`
-`equal` `lbracket` `rbracket` `backslash` `semicolon` `quote` `grave` `comma` `period`
-`slash` `capslock` `insert` `delete` `home` `end` `pageup` `pagedown` `up` `down`
-`left` `right` `printscreen` `scrolllock` `pause`.
+`tap ACTION | hold ACTION` gives one key two actions. A press shorter than `tapping_term` is a tap. A longer press starts the hold action. If you release the key during the hold action, the board cancels the action. This rule makes `hold { wait 3s bootloader }` safe.
+
+Modifiers are `cmd` `ctrl` `alt` (or `opt`) `shift`, plus `rcmd` `rctrl` `ralt` `rshift`. Join modifiers and one key with `+`, for example `cmd+shift+4`.
+
+Keys are letters, digits, and `f1` to `f24`. These are the named keys:
+
+- `enter`, `esc`, `backspace`, `tab`, `space`, `minus`, `equal`, `lbracket`, `rbracket`, `backslash`
+- `semicolon`, `quote`, `grave`, `comma`, `period`, `slash`, `capslock`, `insert`, `delete`, `home`
+- `end`, `pageup`, `pagedown`, `up`, `down`, `left`, `right`, `printscreen`, `scrolllock`, `pause`
 
 ### LEDs
 
-Each layer has a `color`, an `idle` effect for its resting glow and a `press` effect
-drawn on top when a key goes down.
+Each layer has a `color`, an `idle` effect, and a `press` effect. The idle effect shows at rest. The press effect draws on top when a key goes down.
 
-| Idle | |
+| Idle effect | Result |
 |---|---|
-| `solid` / `solid(COLOR)` | steady colour (the layer's by default) |
-| `breathe(3s)` / `breathe(3s, COLOR)` | slow swell, period 100 ms to 25.5 s |
-| `rainbow(SPEED, BRIGHTNESS)` | hues walk across the keys; speed 1-255 (16 is about 5 s a cycle) |
-| `gradient(COLOR)` | the layer colour blending into COLOR across the keys |
-| `off` | dark until pressed |
+| `solid`, `solid(COLOR)` | A steady color. The default is the layer color. |
+| `breathe(3s)`, `breathe(3s, COLOR)` | A slow swell. The period is 100 ms to 25.5 s. |
+| `rainbow(SPEED, BRIGHTNESS)` | Colors move across the keys. Speed is 1 to 255. 16 is about 5 s for one cycle. Brightness is a level or a percentage. |
+| `gradient(COLOR)` | The layer color blends into COLOR across the keys. |
+| `off` | The LEDs stay dark until you press a key. |
 
-| Press | |
+| Press effect | Result |
 |---|---|
-| `flash(150ms)` / `flash(150ms, COLOR)` | full colour for the duration |
-| `fade(300ms)` | jumps to full and fades back to idle |
-| `ripple(400ms, white)` | spreads to the neighbouring keys, dimmer with distance |
-| `none` | no press effect |
+| `flash(150ms)`, `flash(150ms, COLOR)` | Full color for the set time. |
+| `fade(300ms)` | Full color at once, then a fade to idle. |
+| `ripple(400ms, white)` | Light spreads to the near keys. Keys that are farther away are dimmer. |
+| `none` | No press effect. |
 
-Colours are `#rrggbb`, a `palette` name, `white`, `black`, `layer` (the layer's own
-colour), `dim(COLOR)` (one sixth as bright) or `dim(COLOR, 30%)`. Without `idle` and
-`press`, a layer gets `solid(dim(layer))` and `fade(300ms)`.
+A color can be `#rrggbb`, a palette name, `white`, `black`, `layer`, `dim(COLOR)`, or `dim(COLOR, 30%)`. `dim(COLOR)` divides each channel by six. `layer` is the layer color. You can use it only in effect colors. If a layer has no `idle` or `press`, it uses `solid(dim(layer))` and `fade(300ms)`.
 
 ### Limits
 
-A config holds up to 16 layers and 8 combos in 508 bytes. Identical actions are stored
-once, so the four-layer default takes 275. The compiler checks every limit and reports
-the line that broke it.
+A layout can have at most 16 layers and 8 combos. The compiled config uses at most 508 bytes. The compiler stores identical actions one time. The default layout has 4 layers and uses 275 bytes. If a layout breaks a limit, the compiler shows the line that caused the error.
+
+## Flash and firmware updates
+
+WCH rates the CH552 program flash for about **200 write cycles**. `push4` keeps layout changes out of flash. It also asks before each operation that writes flash.
+
+| Goal | Command | Result | Flash cost |
+|---|---|---|---|
+| Try a layout | `push4 upload layout.p4` | Live at once. Lost when you unplug the board. | None |
+| Keep a layout | `push4 save` | The board keeps it after you unplug it. A firmware update does not remove it. | 1 config-slot write (about 800 total) |
+| Update the engine | `push4 flash-firmware IMAGE` | Replaces the firmware. Keeps saved layouts. | 1 code-flash program cycle (about 200 total) |
+
+`push4` shows these guardrails before a flash write:
+
+- For `push4 save` and `push4 upload --save`, `push4` shows the save count, the target config-flash slots, and the RAM-only option. The default answer is no.
+- For a firmware update, `push4` shows the image size, code-flash range, wear cost, and the data that it keeps. It asks before it restarts the board.
+- To accept a warning in a script, add `--yes`. If the shell has no terminal and you do not add `--yes`, `push4` stops with an error and writes nothing.
+- `push4` skips a save when the layout matches the stored layout. If a save fails, `push4` reports the cause and keeps the previous layout.
+
+### Update the firmware
+
+Download `push4-firmware.bin` from [Releases](https://github.com/armand1m/macropad/releases/latest). Then run:
+
+```sh
+curl -fLO "https://github.com/armand1m/macropad/releases/latest/download/push4-firmware.bin"
+
+# Compare the board with the image. This writes nothing and does not ask for confirmation.
+push4 flash-firmware --verify-only push4-firmware.bin
+
+# Read the warning, then type y to write code flash.
+push4 flash-firmware push4-firmware.bin
+```
+
+`push4 flash-firmware --verify-only` writes nothing. The board still restarts into its bootloader for the comparison.
+
+`push4 flash-firmware` restarts the board into the WCH bootloader. It erases only the 12 KB code area (`0x0000` to `0x2FFF`). It writes the image, verifies it, and restarts the board. The 4 config slots at `0x3000` to `0x37FF` and the bootloader at `0x3800` do not change. Your saved layout survives the update.
+
+If a firmware update fails or the board does not respond, hold **key 1** while you plug in the board. The board starts in the bootloader. Run `push4 flash-firmware` again. On macOS, accept the **“Allow accessory to connect?”** prompt when it appears. macOS hides the board until you accept the prompt.
+
+To build the firmware from source, install SDCC 4.6.0. On macOS, run `brew install sdcc`. Run `make -C firmware`, then run `push4 flash-firmware firmware/build/push4.bin`.
+
+## Editor support
+
+`p4-lsp` is a language server that uses the same compiler as `push4 check`. It supplies diagnostics with compiler suggestions, completion with documentation and snippets, hover text, an outline, and code folding. The installer adds `p4-lsp` with `push4`. Editors start it with `p4-lsp --stdio`. The [website editor guide](https://armand1m.github.io/macropad/#editors) has complete setup steps for each editor.
+
+- **VS Code:** Download `p4-vscode.vsix` from [Releases](https://github.com/armand1m/macropad/releases/latest). Then run `code --install-extension p4-vscode.vsix`. If the extension cannot find `p4-lsp`, set `p4.lsp.path` to its full path. Then run **Push-4: Restart Language Server**. The extension source is in `editors/vscode/`.
+- **Neovim:** Add `editors/vim/` to `runtimepath` for syntax, indentation, and color swatches. Use Neovim 0.11 or newer to enable `p4-lsp` with `vim.lsp.enable`. The [website editor guide](https://armand1m.github.io/macropad/#editors) has the complete Lua configuration.
+- **Vim:** Add `editors/vim/` to `runtimepath`. With vim-plug, use `Plug 'armand1m/macropad', { 'rtp': 'editors/vim' }`. Use `p4-lsp --stdio` with an LSP client for filetype `p4`, such as coc.nvim or vim-lsp. To disable the color swatches, set `let g:p4_color_swatches = 0`.
+
+Tests check that every language word is in the Vim syntax, the VS Code grammar, and the documentation. Tests also compile each complete `.p4` example on the website and check each local link.
 
 ## Simulator
 
-`push4 sim layout.p4` runs your config on the firmware's own engine code (`engine.c`,
-compiled for your computer), so what you see is what the chip does: the LEDs animate in
-the terminal and a log shows what the computer would receive. Press 1-4 for the keys.
-Terminals that report key releases (kitty, WezTerm, Ghostty) let you hold keys for
-real. Elsewhere 1-4 tap and shift+1-4 toggle a hold. `r` reloads the file after an edit.
+`push4 sim layout.p4` runs the layout on `engine.c`, the same C code as the chip. The terminal shows the LED colors and the HID reports. Press `1` to `4` for the keys. In kitty, WezTerm, and Ghostty, hold a key in a normal way. In other terminals, `1` to `4` taps a key, and `Shift` plus a number toggles a hold. Press `r` to reload the file.
 
-`--script` prints a timeline instead, handy for checking timing:
+`--script` prints a timeline in place of the interactive view. Steps are `tap K`, `hold K 300ms`, `press K`, `release K`, and `wait 1s`. `K` is `1` to `4`, or a chord such as `1+3`. Here is a shortened example:
 
-```
+```text
 $ push4 sim examples/demo.p4 --script "tap 4; hold 1 400ms; tap 1+3"
-   start  layer 0 (media)   ...
+   start  layer 0 (media)
     20ms  tap k4
           layer → 1 (typing)  (+55ms)
    170ms  hold k1 400ms
           key shift  (+300ms)
-          keys up  (+405ms)
    670ms  tap k1+k3
           media mute  (+10ms)
-          media up  (+55ms)
 ```
 
-Steps are `tap K`, `hold K 300ms`, `press K`, `release K` and `wait 1s`, where `K` is
-1-4 or a chord like `1+3`. Here `key shift` comes at +300 ms rather than at the 250 ms
-tapping term: key 1 is part of a combo, so the engine first waits the 50 ms combo window.
+## Repository layout
 
-## Editor support
-
-`p4-lsp` is a real language server built on the same compiler as `push4 check`. It gives
-editors compiler diagnostics with the compiler's own suggestions, context-aware
-completion with documentation and snippets, hover docs, an outline and folding. The
-release installer puts it next to `push4`; editors start it with `p4-lsp --stdio`.
-Step-by-step setup, kept up to date with the release, is on the
-[website](https://armand1m.github.io/macropad/#editors).
-
-- **VS Code:** install the released `p4-vscode.vsix` (Extensions → … → Install from
-  VSIX, or `code --install-extension p4-vscode.vsix`). The source lives in
-  `editors/vscode/`. If `p4-lsp` is not on `PATH` or in an installer directory, set
-  `p4.lsp.path` and run **Push-4: Restart Language Server**. Completion, hover and
-  diagnostics are powered by `p4-lsp`; grammar coverage is checked by a test.
-- **Neovim (0.11+):** add `editors/vim/` to `runtimepath` for syntax, indentation and
-  colour swatches, then enable `p4-lsp` and point `omnifunc` at
-  `v:lua.vim.lsp.omnifunc`:
-
-  ```lua
-  vim.lsp.config("p4_lsp", {
-    cmd = { "p4-lsp", "--stdio" },
-    filetypes = { "p4" },
-    root_markers = { ".git" },
-  })
-  vim.lsp.enable("p4_lsp")
-  vim.api.nvim_create_autocmd("LspAttach", {
-    callback = function(args)
-      vim.bo[args.buf].omnifunc = "v:lua.vim.lsp.omnifunc"
-    end,
-  })
-  ```
-- **Vim:** `editors/vim/` adds syntax highlighting, each `#rrggbb` drawn in its own
-  colour, `#` comments and indentation. With vim-plug:
-
-  ```vim
-  Plug 'armand1m/macropad', { 'rtp': 'editors/vim' }
-  ```
-
-  or without a plugin manager, `set runtimepath+=/path/to/macropad/editors/vim` before
-  `filetype plugin indent on`. Set `let g:p4_color_swatches = 0` to turn the swatches off.
-  `p4-lsp --stdio` works with coc.nvim, vim-lsp or any other LSP client for filetype `p4`.
-
-A test fails if the language gains a word that the Vim syntax, the VS Code grammar or
-the completion/hover documentation doesn't know. `p4-lang` also tests that every complete
-`.p4` example on the site compiles and that its local links resolve.
-
-## Flash wear
-
-The CH552's program flash is rated for only about **200 writes**. So:
-
-- `push4 upload` puts a config in RAM. It's unlimited, instant, and unplugging undoes it.
-  Nothing is written to flash and nothing is asked.
-- `push4 save` (or `upload --save`) writes the live config to the next of 4 config-flash
-  slots, for about 800 saves in total. Before writing, it prints what will be written,
-  which region it lives in, the wear cost and the RAM-only alternative, then asks for
-  confirmation (default: no). A save identical to the stored one is skipped. A failed
-  save reports what went wrong, and the previous config stays in use.
-- `push4 flash-firmware` updates the engine. It explains first that it will erase only
-  the 12 KB code area, use one code-flash program cycle from a rated ~200, and keep saved
-  configs and the bootloader. It asks for confirmation, then reboots the board into its
-  bootloader, erases, writes, verifies and restarts. `--verify-only` checks what the board
-  runs without writing (and never prompts).
-- `--yes` accepts a flash warning without asking, for scripts. Without a terminal and
-  without `--yes`, `push4` refuses to write flash instead of hanging or guessing; nothing
-  is written.
-
-## Layout of this repository
-
-| | |
+| Path | Contents |
 |---|---|
-| `crates/p4-lang` | the `.p4` language: lexer, parser, checker, compiler, error rendering, language docs and editor intelligence |
-| `crates/p4-blob` | the binary config format, shared with the firmware: it generates `firmware/src/blob_format.h` |
-| `crates/p4-sim` | the firmware's `engine.c` compiled for the host, with its hardware hooks in Rust |
-| `crates/p4-cli` | `push4`: check, sim, build, upload, save, flash-firmware, and more |
-| `crates/p4-lsp` | `p4-lsp`: the language server (stdio LSP) used by VS Code, Neovim, Vim and other editors |
-| `firmware/` | the C engine running on the chip (SDCC): keys, tap-hold, combos, macros, LEDs, USB |
-| `examples/` | `default.p4` (compiled into the firmware as its fallback) and `demo.p4` |
-| `editors/vim/` | `.p4` syntax highlighting, colour swatches and indentation for Vim and Neovim |
-| `editors/vscode/` | the VS Code extension: grammar, language configuration and the `p4-lsp` client |
-| `docs/` | the static website published to GitHub Pages (`index.html` and the deeper `how-it-works.html` explainer) |
-| `install.sh`, `install.ps1` | release installers for macOS/Linux and Windows; checksum-verified, no sudo |
-| `research/rust-on-8051/` | an experiment running Rust on the chip itself, and its findings |
+| `crates/p4-lang` | `.p4` lexer, parser, checker, compiler, error renderer, language docs, and editor intelligence |
+| `crates/p4-blob` | Binary config format. It generates `firmware/src/blob_format.h`. |
+| `crates/p4-sim` | Host build of `engine.c` with Rust hardware hooks. |
+| `crates/p4-cli` | `push4`: check, sim, build, upload, save, flash-firmware, and other commands. |
+| `crates/p4-lsp` | `p4-lsp`: stdio language server for VS Code, Neovim, Vim, and other editors. |
+| `firmware/` | C engine for the chip (SDCC): keys, tap-hold, combos, macros, LEDs, and USB. |
+| `examples/` | `default.p4` (the built-in layout) and `demo.p4`. |
+| `editors/vim/` | Vim and Neovim syntax, color swatches, and indentation. |
+| `editors/vscode/` | VS Code extension: grammar, language configuration, and `p4-lsp` client. |
+| `docs/` | Static website for GitHub Pages: `index.html` and the `how-it-works.html` explainer. |
+| `docs/assets/brand/` | Light and dark Push-4 logo files. |
+| `install.sh`, `install.ps1` | Release installers for macOS/Linux and Windows. They verify SHA-256 and do not use sudo. |
+| `research/rust-on-8051/` | Experiment with Rust on the chip, and its findings. |
 
-The chip is an 8051, which Rust can't target, so the code on the chip is C and everything
-around it is Rust. The Rust side generates the C header and the built-in config
-(`cargo run -p p4-lang --bin gen-header`), so the two can't drift apart.
+The chip is an 8051, and Rust cannot target the 8051. For this reason, the firmware is C and the host tools are Rust. The Rust code generates the C header and the built-in layout. A test fails if the generated C files are stale.
 
 ## Development
 
+### Tests and lint
+
 ```sh
-make check                      # lint + test: everything that needs no board
-make fmt                        # format Rust, C and Python
-make -C firmware                # build the firmware (needs `brew install sdcc`)
-make -C firmware flash          # update it (= push4 flash-firmware): writes and verifies, keeps saved configs
+make check                 # Run all lint and test steps that do not need a board.
+make fmt                   # Format Rust, C, and Python.
+make -C firmware           # Build the firmware. You need SDCC 4.6.0 (on macOS: brew install sdcc).
+make -C firmware flash     # Write firmware with push4 flash-firmware. Saved layouts stay.
 ```
 
-`make test` runs the Rust tests, the C engine on the host (`firmware/test/engine_test.c`)
-and checks on the compiled 8051 firmware in SDCC's `s51` simulator
-(`firmware/test/check_firmware.py`). Each bug found on the real chip has a test that fails
-if it comes back.
+`make test` runs the Rust tests and the host C engine tests (`firmware/test/engine_test.c`). It also runs the 8051 firmware checks in SDCC's `s51` simulator (`firmware/test/check_firmware.py`). Each bug found on the real chip has a regression test.
 
-`make lint` checks formatting and lints without changing anything: rustfmt and clippy
-(warnings are errors), clang-format on the C we wrote (the vendored CH55x files keep
-upstream's layout), and ruff on the Python. clang-format and ruff run through
-[uv](https://docs.astral.sh/uv/)'s `uvx` at pinned versions, so nothing else needs
-installing. The firmware builds with no warnings, and SDCC treats any new one as an error.
+`make lint` checks format and lints without changes. It runs rustfmt, clippy with warnings as errors, clang-format on our C files, and ruff on Python files. clang-format and ruff use pinned versions through `uvx` from [uv](https://docs.astral.sh/uv/), so you do not need other tools. The firmware build has no warnings. SDCC treats each new warning as an error.
 
-**CI** (`.github/workflows/ci.yml`) runs `make check` on every push and pull request,
-with SDCC 4.6.0 pinned by checksum (`tools/install-sdcc.sh`) and Rust pinned by
-`rust-toolchain.toml`. On a pull request it also builds the firmware at the merge base
-and comments the change in flash, RAM and stack headroom, by module and by function
-(`tools/firmware_size.py`). Run the comparison locally with:
+### CI and firmware size
+
+CI (`.github/workflows/ci.yml`) runs `make check` on each push and pull request. `rust-toolchain.toml` pins Rust. `tools/install-sdcc.sh` pins SDCC 4.6.0 with a checksum.
+
+On pull requests, CI also builds the firmware at the merge base. It posts a comment with the change in flash, RAM, and stack headroom. The report groups the change by module and by function (`tools/firmware_size.py`). To run the comparison locally, use:
 
 ```sh
 python3 tools/firmware_size.py measure firmware/build > head.json
 python3 tools/firmware_size.py compare base.json head.json
 ```
 
-`push4 flash-firmware` speaks WCH's bootloader protocol itself (over `nusb`, no libusb).
-It erases only the 12 KB code area, so saved configs survive. `--verify-only` checks
-what the board runs without writing anything. Its packets are pinned to
-[ch55xtool](https://github.com/MarsTechHAN/ch552tool)'s by test vectors that
-`tools/wch_vectors.py` generates from ch55xtool's own code. That script is the only
-thing that still needs Python and ch55xtool, and only to regenerate the vectors.
+### Releases and website
 
-**Releases:** pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`, which runs
-`make check`, builds the firmware with pinned SDCC, builds `push4` and `p4-lsp` for five
-targets, packages the VS Code extension, exercises both installers against a local
-release fixture, and publishes one GitHub Release with stable asset names and
-`SHA256SUMS`. A manual **Release** workflow run is a dry run that publishes nothing.
-The tag must match the workspace version, `editors/vscode/package.json` and `Cargo.lock`
-(`tools/check-version.py`). See [RELEASING.md](RELEASING.md) for the exact steps.
+A push of a `vX.Y.Z` tag starts `.github/workflows/release.yml`. The workflow runs `make check` and builds the firmware with pinned SDCC. It builds `push4` and `p4-lsp` for five targets, then packages the VS Code extension. It also tests both installers with a local release fixture. Then it publishes one GitHub Release with fixed asset names and `SHA256SUMS`. A manual Release run is a dry run and publishes nothing.
 
-**Website:** `.github/workflows/pages.yml` deploys `docs/` to GitHub Pages on pushes to
-`main`. The site is plain HTML, CSS and JavaScript with self-hosted fonts; no build step
-is needed. Preview it locally with `python3 -m http.server -d docs 8000`.
+The tag must match `Cargo.toml`, `Cargo.lock`, `editors/vscode/package.json`, and `editors/vscode/package-lock.json` (`tools/check-version.py`). See [RELEASING.md](RELEASING.md) for the release steps.
 
-**Recovery:** hold key 1 while plugging the board in to start the bootloader, whatever the
-firmware is doing. On macOS, accept the "Allow accessory to connect?" prompt when it
-appears. Until you do, macOS hides the device completely.
+`.github/workflows/pages.yml` deploys `docs/` to GitHub Pages on each push to `main` that changes `docs/`. The site uses plain HTML, CSS, and JavaScript with local fonts. No build step is necessary. To preview the site, run `python3 -m http.server -d docs 8000`.
+
+### Bootloader protocol
+
+`push4 flash-firmware` uses the WCH bootloader protocol directly through `nusb`. It does not use libusb. It erases only the 12 KB code area, so saved layouts survive. Test vectors pin its packets to [ch55xtool](https://github.com/MarsTechHAN/ch552tool). `tools/wch_vectors.py` generates those vectors from the ch55xtool source. You need Python and ch55xtool only when you regenerate the vectors.
 
 ## Credits
 
-The USB, LED and delay code comes from Stefan Wagner's CH55x projects
-(github.com/wagiminator), via Concept & Code's
-[push-n-turn](https://github.com/concept-code-design/push-n-turn), which also supplied
-the Push-4 pin map.
+The USB, LED, and delay code comes from the CH55x projects of Stefan Wagner ([github.com/wagiminator](https://github.com/wagiminator)). It comes to this repository through Concept & Code's [push-n-turn](https://github.com/concept-code-design/push-n-turn). That repository also supplied the Push-4 pin map.
