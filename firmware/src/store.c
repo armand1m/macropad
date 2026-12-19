@@ -33,37 +33,32 @@ static uint8_t slot_header_ok(uint8_t slot) {
   return (rd16c(p) ^ rd16c(p + 2)) == 0xFFFF;
 }
 
+void xcopy(__xdata uint8_t *dst, const uint8_t *src, uint16_t n) {
+  while(n--) *dst++ = *src++;
+}
+
 static uint8_t slot_to_cfg(uint8_t slot) {
-  __code const uint8_t *p = slot_ptr(slot) + STORE_SLOT_HEADER;
-  uint16_t i;
-  for(i = 0; i < BLOB_MAX; i++) cfg[i] = p[i];
+  xcopy(cfg, slot_ptr(slot) + STORE_SLOT_HEADER, BLOB_MAX);
   return engine_verify();
 }
 
+// The newest slot whose header and CRC both check out. A slot that fails (a torn write)
+// is skipped, so the one saved before it wins.
 uint8_t store_load(void) {
-  uint8_t s, best, tried = 0;
-  uint16_t seq, best_seq, limit = 0xFFFF;
-  // try slots newest-first until one verifies
-  while(tried++ < STORE_SLOT_COUNT) {
-    best = 0xFF;
-    best_seq = 0;
-    for(s = 0; s < STORE_SLOT_COUNT; s++) {
-      if(!slot_header_ok(s)) continue;
-      seq = rd16c(slot_ptr(s));
-      if(seq < limit && (best == 0xFF || seq > best_seq)) {
-        best = s;
-        best_seq = seq;
-      }
+  uint8_t s, best = 0xFF;
+  uint16_t seq;
+  for(s = 0; s < STORE_SLOT_COUNT; s++) {
+    if(!slot_header_ok(s)) continue;
+    seq = rd16c(slot_ptr(s));
+    if(best != 0xFF && seq <= cur_seq) continue;
+    if(slot_to_cfg(s)) {
+      best = s;
+      cur_seq = seq;
     }
-    if(best == 0xFF) break;
-    if(slot_to_cfg(best)) {
-      cur_slot = best;
-      cur_seq = best_seq;
-      return 1;
-    }
-    limit = best_seq;
   }
-  return 0;
+  if(best == 0xFF) return 0;
+  cur_slot = best;
+  return slot_to_cfg(best);  // a slot tried after it may have overwritten cfg
 }
 
 uint16_t store_seq(void) {
@@ -82,31 +77,38 @@ static void flash_unlock(uint8_t on) {
   SAFE_MOD = 0x00;
 }
 
-// Write bytes a (at even addr) and b (at addr+1). ROM_DATA_L lands at the even address:
-// the chip stores the word little-endian. (WCH's Keil examples suggest the opposite;
-// following them left every byte pair swapped on a real CH552.)
-static void diag_mismatch(uint16_t addr, uint8_t expected, uint8_t actual) {
-  store_diag[0] = SAVE_MISMATCH;
+static void diag(uint8_t stage, uint16_t addr, uint8_t expected, uint8_t actual) {
+  store_diag[0] = stage;
   store_diag[2] = (uint8_t)addr;
   store_diag[3] = (uint8_t)(addr >> 8);
   store_diag[4] = expected;
   store_diag[5] = actual;
 }
 
+// Write bytes a (at even addr) and b (at addr+1), then read them back. ROM_DATA_L lands
+// at the even address: the chip stores the word little-endian. (WCH's Keil examples
+// suggest the opposite; following them left every byte pair swapped on a real CH552.)
 static uint8_t flash_word(uint16_t addr, uint8_t a, uint8_t b) {
+  __code const uint8_t *p = (__code const uint8_t *)addr;
   ROM_ADDR_L = (uint8_t)addr;
   ROM_ADDR_H = (uint8_t)(addr >> 8);
   ROM_DATA_L = a;
   ROM_DATA_H = b;
-  ROM_CTRL = ROM_CMD_WRITE;                       // CPU stalls until done
+  ROM_CTRL = ROM_CMD_WRITE;         // CPU stalls until done
   store_diag[1] = ROM_STATUS;
-  if((ROM_STATUS ^ bROM_ADDR_OK) == 0) return 1;  // address valid, no command error
-  store_diag[0] = SAVE_REFUSED;
-  store_diag[2] = (uint8_t)addr;
-  store_diag[3] = (uint8_t)(addr >> 8);
-  store_diag[4] = a;
-  store_diag[5] = b;
-  return 0;
+  if(ROM_STATUS != bROM_ADDR_OK) {  // address invalid or command error
+    diag(SAVE_REFUSED, addr, a, b);
+    return 0;
+  }
+  if(p[0] != a) {
+    diag(SAVE_MISMATCH, addr, a, p[0]);
+    return 0;
+  }
+  if(p[1] != b) {
+    diag(SAVE_MISMATCH, addr + 1, b, p[1]);
+    return 0;
+  }
+  return 1;
 }
 
 // How many leading bytes of the slot body at p match cfg (len when all do).
@@ -119,7 +121,6 @@ static uint16_t matching(__code const uint8_t *p, uint16_t len) {
 uint8_t store_save(void) {
   uint16_t len = engine_blob_len(), i, base, seq = store_seq() + 1;
   uint8_t slot = (uint8_t)(cur_slot + 1) & (STORE_SLOT_COUNT - 1), ok = 1;  // 0xFF + 1 = slot 0
-  __code const uint8_t *p;
 
   // unchanged since the last save? don't spend a flash cycle
   store_diag[0] = SAVE_OK;
@@ -127,24 +128,14 @@ uint8_t store_save(void) {
 
   base = STORE_FLASH_BASE + (uint16_t)slot * STORE_SLOT_SIZE;
   flash_unlock(1);
-  // blob first, header last: a torn write leaves a slot that fails its CRC. An odd
-  // length writes one byte past the blob, which the CRC doesn't cover.
+  // blob first, header last, each word read back as it's written: a torn or failed
+  // write leaves a slot that fails its header or CRC. An odd length writes one byte
+  // past the blob, which the CRC doesn't cover.
   for(i = 0; ok && i < len; i += 2)
     ok = flash_word(base + STORE_SLOT_HEADER + i, cfg[i], cfg[i + 1]);
   if(ok) ok = flash_word(base, (uint8_t)seq, (uint8_t)(seq >> 8));
   if(ok) ok = flash_word(base + 2, (uint8_t)~seq, (uint8_t)(~seq >> 8));
   flash_unlock(0);
-
-  // verify by reading back through the code address space
-  p = slot_ptr(slot);
-  if(ok && (rd16c(p) != seq || !slot_header_ok(slot))) {
-    diag_mismatch(base, (uint8_t)seq, p[0]);
-    ok = 0;
-  }
-  if(ok && (i = matching(p + STORE_SLOT_HEADER, len)) != len) {
-    diag_mismatch(base + STORE_SLOT_HEADER + i, cfg[i], p[STORE_SLOT_HEADER + i]);
-    ok = 0;
-  }
   if(!ok) return ST_FLASH;
 
   cur_slot = slot;
