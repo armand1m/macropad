@@ -1,0 +1,20 @@
+[package]
+name = "p4-cli"
+description = "push4: build, upload and manage configs for the Push-4 macropad"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "push4"
+path = "src/main.rs"
+
+[dependencies]
+p4-blob = { path = "../p4-blob" }
+p4-lang = { path = "../p4-lang" }
+p4-sim = { path = "../p4-sim" }
+crossterm = "0.29"
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+hidapi = "2"
+nusb = "0.2"

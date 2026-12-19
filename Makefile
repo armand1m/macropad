@@ -1,52 +1,38 @@
-# Push-4 Layers firmware (CH552G) - build with SDCC, flash with ch55xtool
+# Everything that can be checked without the board.
+#   make check     lint + test: run before every commit
+#   make test      Rust crates (language, format, flasher, simulator), C engine on the host,
+#                  built firmware (s51 simulator, interrupt safety, budgets)
+#   make lint      formatting and lints, without changing files
+#   make fmt       apply the formatters
 #
-#   make            build build/push4-layers.bin
-#   make flash      reset the board into its bootloader (if possible) and flash
-#   make clean
+# clang-format and ruff run through uvx (https://docs.astral.sh/uv/), pinned below, so
+# nothing needs installing globally and everyone formats with the same versions.
 
-F_CPU      = 16000000
-CODE_SIZE  = 0x3800      # 14 KB application flash (bootloader lives above)
-XRAM_SIZE  = 0x0300
-XRAM_LOC   = 0x0100      # 0x0000-0x00FF reserved for USB endpoint buffers
+CLANG_FORMAT = uvx -q --from 'clang-format==21.1.8' clang-format
+RUFF         = uvx -q 'ruff==0.17.8'
 
-SRC_DIR    = src
-BUILD_DIR  = build
-TARGET     = push4-layers
+# The C we wrote. The vendored CH55x files (usb_*, neo, delay, gpio, system, ch554.h)
+# keep upstream's formatting, and the generated blob files are written by gen-header.
+C_SOURCES = $(addprefix firmware/src/,engine.c engine.h main.c proto.c proto.h store.c \
+              store.h config.h hal.h port.h) firmware/test/engine_test.c
+PY_SOURCES = $(shell git ls-files '*.py')
 
-CC         = sdcc
-CFLAGS     = -mmcs51 --model-small --no-xinit-opt -DF_CPU=$(F_CPU) -I$(SRC_DIR)
-LFLAGS     = --code-size $(CODE_SIZE) --xram-size $(XRAM_SIZE) --xram-loc $(XRAM_LOC)
+.PHONY: check test lint fmt
+check: lint test
 
-# main.c must be linked first (it holds the interrupt vector)
-SOURCES    = $(SRC_DIR)/main.c $(filter-out $(SRC_DIR)/main.c,$(wildcard $(SRC_DIR)/*.c))
-RELS       = $(patsubst $(SRC_DIR)/%.c,$(BUILD_DIR)/%.rel,$(SOURCES))
-HEADERS    = $(wildcard $(SRC_DIR)/*.h)
+test:
+	cargo test --workspace --quiet
+	$(MAKE) -C firmware all test check
 
-PYTHON     = .venv/bin/python3
-CH55XTOOL  = .venv/bin/ch55xtool
+lint:
+	cargo fmt --all --check
+	cargo clippy --workspace --all-targets --quiet -- -D warnings
+	$(CLANG_FORMAT) --dry-run -Werror $(C_SOURCES)
+	$(RUFF) check $(PY_SOURCES)
+	$(RUFF) format --check $(PY_SOURCES)
 
-.PHONY: all flash clean size
-
-all: $(BUILD_DIR)/$(TARGET).bin size
-
-$(BUILD_DIR)/%.rel: $(SRC_DIR)/%.c $(HEADERS) | $(BUILD_DIR)
-	$(CC) -c $(CFLAGS) -o $@ $<
-
-$(BUILD_DIR)/$(TARGET).ihx: $(RELS)
-	$(CC) $(CFLAGS) $(LFLAGS) -o $@ $(RELS)
-
-$(BUILD_DIR)/$(TARGET).bin: $(BUILD_DIR)/$(TARGET).ihx
-	makebin -p $< $@
-
-size: $(BUILD_DIR)/$(TARGET).bin
-	@echo "Firmware size: $$(wc -c < $<) / $$(( $(CODE_SIZE) )) bytes"
-
-$(BUILD_DIR):
-	mkdir -p $@
-
-flash: $(BUILD_DIR)/$(TARGET).bin
-	$(PYTHON) -I tools/enter_bootloader.py
-	sh tools/flash.sh $<
-
-clean:
-	rm -rf $(BUILD_DIR)
+fmt:
+	cargo fmt --all
+	$(CLANG_FORMAT) -i $(C_SOURCES)
+	$(RUFF) check --fix $(PY_SOURCES)
+	$(RUFF) format $(PY_SOURCES)

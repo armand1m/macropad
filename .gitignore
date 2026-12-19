@@ -1,4 +1,6 @@
-build/
-.venv/
 __pycache__/
 .DS_Store
+.venv/
+build/
+research/rust-on-8051/out/
+target/

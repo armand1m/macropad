@@ -1,0 +1,21 @@
+# Style for the C we wrote (C_SOURCES in the root Makefile). The vendored CH55x
+# files from wagiminator keep their upstream formatting and are not listed.
+BasedOnStyle: LLVM
+IndentWidth: 2
+ContinuationIndentWidth: 2
+ColumnLimit: 100
+SpaceBeforeParens: Never
+IndentCaseLabels: true
+SpacesBeforeTrailingComments: 2
+AlignConsecutiveMacros: AcrossComments
+AlignTrailingComments:
+  Kind: Always
+  OverEmptyLines: 1
+AllowShortFunctionsOnASingleLine: Empty
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortLoopsOnASingleLine: true
+AllowShortCaseLabelsOnASingleLine: true
+AllowShortBlocksOnASingleLine: Always
+Cpp11BracedListStyle: false
+SortIncludes: Never
+ReflowComments: false

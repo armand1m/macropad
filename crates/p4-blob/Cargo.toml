@@ -1,0 +1,9 @@
+[package]
+name = "p4-blob"
+description = "Push-4 config blob format: encoder, decoder, CRC and the C header the firmware engine uses"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+thiserror = "2"

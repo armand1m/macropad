@@ -1,0 +1,8 @@
+[workspace]
+resolver = "2"
+members = ["crates/p4-blob", "crates/p4-lang", "crates/p4-sim", "crates/p4-cli"]
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+license = "MIT OR Apache-2.0"
